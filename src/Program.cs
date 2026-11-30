@@ -69,6 +69,7 @@ static class Program
             if (Settings.Bool("pc.visible", true)) pc.Show();
             if (Settings.Bool("claude.visible", true)) cl.Show();
             if (Settings.Bool("mem.visible", true)) mem.Show();
+            PinGuard.Start(() => { foreach (var w in new Widget[] { net, pc, cl, mem }) w.GuardPin(); });
             Application.Run();
         }
     }

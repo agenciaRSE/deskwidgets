@@ -117,7 +117,7 @@ abstract class Widget : Form
         }
 
         timer.Interval = 1000;
-        timer.Tick += (s, e) => { if (Visible) { Tick(); Invalidate(); } };
+        timer.Tick += (s, e) => { GuardPin(); if (Visible) { Tick(); Invalidate(); } };
         timer.Start();
     }
 
@@ -130,7 +130,13 @@ abstract class Widget : Form
         set
         {
             if (value == pinned) return;
+            // Unpinning is also how you bring back a widget that fell behind: note what was covering it.
+            if (!value && IsHandleCreated)
+                PinGuard.Log(id + ": unpinned by the user; state: " + (PinGuard.Problem(Handle) ?? "ok")
+                    + "; covered by: " + PinGuard.Covering(Handle) + "; " + PinGuard.Context());
             pinned = value;
+            raises = 0; // pinning by hand also ends the 30 s slowdown of GuardPin
+            nextGuard = DateTime.MinValue;
             // Windows refuses to raise a background process's window into the topmost band, and this widget never
             // activates, so it never counts as foreground. The click that got us here allows taking the foreground
             // for a moment: take it, raise the widget, then hand focus back to the app you were using.
@@ -143,6 +149,31 @@ abstract class Widget : Form
             Settings.Save();
             Invalidate();
         }
+    }
+
+    bool raising;
+    string lastRequest = "none";
+    DateTime nextGuard = DateTime.MinValue, lastRaise = DateTime.MinValue;
+    int raises;
+
+    // Puts a pinned widget back on top if something moved it behind normal windows, and logs when and why.
+    // Runs on every foreground change, on every z-order change of this window and once a second.
+    public void GuardPin()
+    {
+        if (!pinned || raising || !IsHandleCreated || !Visible || DateTime.Now < nextGuard) return;
+        var problem = PinGuard.Problem(Handle);
+        if (problem == null) return;
+        // Something that keeps pushing it down: slow down to one try every 30 s instead of fighting over the screen.
+        if ((DateTime.Now - lastRaise).TotalSeconds > 60) raises = 0;
+        raises++;
+        lastRaise = DateTime.Now;
+        if (raises > 5) nextGuard = DateTime.Now.AddSeconds(30);
+        string info = problem + "; covered by: " + PinGuard.Covering(Handle) + "; last z-order request: " + lastRequest + "; " + PinGuard.Context();
+        raising = true;
+        try { PinGuard.Raise(Handle); }
+        finally { raising = false; }
+        var after = PinGuard.Problem(Handle);
+        PinGuard.Log(id + ": " + info + " -> " + (after == null ? "raised" : "NOT raised (" + after + ")"));
     }
 
     protected abstract void Tick();
@@ -176,7 +207,18 @@ abstract class Widget : Form
             wp.flags &= ~4u;                    // clear SWP_NOZORDER
             Marshal.StructureToPtr(wp, m.LParam, false);
         }
+        bool zChanged = false;
+        if (pinned && !raising && (m.Msg == 0x46 || m.Msg == 0x47 /* WM_WINDOWPOSCHANGED */))
+        {
+            var wp = (Native.WINDOWPOS)Marshal.PtrToStructure(m.LParam, typeof(Native.WINDOWPOS));
+            bool z = (wp.flags & 4) == 0; // no SWP_NOZORDER
+            if (z && m.Msg == 0x46) lastRequest = PinGuard.Request(wp.hwndInsertAfter);
+            zChanged = z && m.Msg == 0x47;
+        }
+        if (m.Msg == PinGuard.TaskbarCreated) PinGuard.Note("Explorer restarted");
         base.WndProc(ref m);
+        // Posted, so whoever moved the window finishes first.
+        if (zChanged && IsHandleCreated) BeginInvoke((Action)GuardPin);
     }
 
     protected override void OnResizeEnd(EventArgs e)

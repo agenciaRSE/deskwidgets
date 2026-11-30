@@ -81,6 +81,8 @@ Smart App Control (Windows 11) bloquea los ejecutables sin firmar, **aunque los 
 
 - Arrastra un widget para moverlo. La posición se guarda en `%APPDATA%\DeskWidgets\settings.ini`.
 - La chincheta de la esquina superior derecha fija ese widget por encima de cualquier ventana, para seguirlo mientras trabajas; otro clic lo devuelve al escritorio. Se recuerda por widget.
+  - Si Windows u otra app deja un widget fijado por detrás de ventanas normales, vuelve solo al frente sin quitarte el foco. Lo comprueba al cambiar de ventana, cuando algo cambia su orden y cada segundo. Si algo lo baja una y otra vez, pasa a intentarlo cada 30 s. No compite con otras ventanas que también estén «siempre encima».
+  - Cada caso queda en `%APPDATA%\DeskWidgets\pin.log` (máx. unos 2 × 256 KB): qué falló, qué lo tapaba, la app activa y la anterior, el último cambio de orden y el último evento del sistema (suspensión, bloqueo, pantallas, Explorer). Al soltar la chincheta también se anota qué tapaba el widget. Windows no dice qué proceso cambió el orden, solo si vino de fuera. Guarda nombres de procesos y clases de ventana, nunca títulos.
 - Clic derecho en un widget, o en el icono de la bandeja, para mostrar u ocultar cada widget, fijarlos todos encima, iniciar con Windows o salir.
 - **Cerrar apps pesadas** (widget de sistema): la sección «Apps que más consumen» lista las apps con ventana que más RAM/CPU gastan, con un botón **Cerrar** que pide confirmación y cierra todas sus instancias de tu sesión.
 - **Widget de memoria**: cada fila tiene su botón y todos piden confirmación.
@@ -137,6 +139,7 @@ build.ps1          Compila src\*.cs → DeskWidgets.dll (csc.exe de .NET Framewo
 DeskWidgets.ps1    Lanzador: carga el .dll en memoria dentro de powershell.exe
 install.ps1        Instala/desinstala por usuario (-Uninstall)
 src\Widget.cs      Base: ventana sin borde, DPI-aware, helpers de dibujo, botones/zonas
+src\PinGuard.cs    Vigila los widgets fijados: detecta si quedan detrás y registra el contexto
 src\NetWidget.cs   Widget de conexión
 src\PcWidget.cs    Widget de sistema (+ cerrar apps, + botón de análisis)
 src\ClaudeWidget.cs Widget de consumo de Claude
