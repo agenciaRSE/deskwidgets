@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -64,22 +65,54 @@ sealed class Pdh
         return v.V;
     }
 
-    // Sum of every instance of a wildcard counter, e.g. all 3D GPU engines.
-    public double Sum(IntPtr c)
+    // Every valid instance of a wildcard counter: name and value. null when the counter is unreadable.
+    List<KeyValuePair<string, double>> Items(IntPtr c)
     {
-        if (c == IntPtr.Zero) return double.NaN;
+        var list = new List<KeyValuePair<string, double>>();
+        if (c == IntPtr.Zero) return null;
         uint size = 0, count;
-        if (PdhGetFormattedCounterArray(c, FMT, ref size, out count, IntPtr.Zero) != MORE_DATA) return 0;
+        if (PdhGetFormattedCounterArray(c, FMT, ref size, out count, IntPtr.Zero) != MORE_DATA) return list;
         IntPtr buf = Marshal.AllocHGlobal((int)size);
         try
         {
-            if (PdhGetFormattedCounterArray(c, FMT, ref size, out count, buf) != 0) return double.NaN;
-            double s = 0;
-            // PDH_FMT_COUNTERVALUE_ITEM is 24 bytes on x86 and x64; the double sits at offset 16.
-            for (int i = 0; i < count; i++) s += BitConverter.Int64BitsToDouble(Marshal.ReadInt64(buf, i * 24 + 16));
-            return s;
+            if (PdhGetFormattedCounterArray(c, FMT, ref size, out count, buf) != 0) return null;
+            // PDH_FMT_COUNTERVALUE_ITEM (x64): name pointer at 0, CStatus at 8, the double at 16; 24 bytes.
+            for (int i = 0; i < count; i++)
+            {
+                int o = i * 24;
+                if (Marshal.ReadInt32(buf, o + 8) != 0) continue;
+                string name = Marshal.PtrToStringUni(Marshal.ReadIntPtr(buf, o)) ?? "";
+                list.Add(new KeyValuePair<string, double>(name, BitConverter.Int64BitsToDouble(Marshal.ReadInt64(buf, o + 16))));
+            }
+            return list;
         }
         finally { Marshal.FreeHGlobal(buf); }
+    }
+
+    // GPU engines: summed per adapter (the luid_0x… part of the instance name), busiest adapter wins,
+    // as Task Manager shows it. Summing all adapters adds the Intel and NVIDIA loads of an Optimus laptop.
+    public double MaxPerAdapter(IntPtr c)
+    {
+        var items = Items(c);
+        if (items == null) return double.NaN;
+        var per = new Dictionary<string, double>();
+        foreach (var kv in items)
+        {
+            int a = kv.Key.IndexOf("luid_", StringComparison.Ordinal);
+            int b = a < 0 ? -1 : kv.Key.IndexOf("_phys", a, StringComparison.Ordinal);
+            string luid = a < 0 ? "" : b > a ? kv.Key.Substring(a, b - a) : kv.Key.Substring(a);
+            double v; per.TryGetValue(luid, out v); per[luid] = v + kv.Value;
+        }
+        return per.Count == 0 ? 0 : per.Values.Max();
+    }
+
+    // The lowest value over every instance but _Total, e.g. the idle time of the busiest disk.
+    public double MinExceptTotal(IntPtr c)
+    {
+        var items = Items(c);
+        if (items == null) return double.NaN;
+        var v = items.Where(kv => kv.Key != "_Total").Select(kv => kv.Value).ToList();
+        return v.Count == 0 ? 100 : v.Min();
     }
 }
 

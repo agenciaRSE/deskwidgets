@@ -16,9 +16,29 @@ static class ChromeExt
 {
     public const string Id = "ailfldpmpboolaihojfagmmfbhcgohne";
     public const string ShortcutsUrl = "chrome://extensions/shortcuts";
-    static readonly string Profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Google\Chrome\User Data\Default");
+    static readonly string UserData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Google\Chrome\User Data");
     static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
     static DateTime prefStamp, secureStamp;
+    static string profile;
+
+    // The profile you last used (Local State › profile.last_used): not always "Default".
+    static string Profile
+    {
+        get
+        {
+            string name = "Default";
+            try
+            {
+                var d = Json.Deserialize<Dictionary<string, object>>(ReadShared(Path.Combine(UserData, "Local State")));
+                var v = Dig(d, "profile", "last_used") as string;
+                if (!string.IsNullOrEmpty(v) && Directory.Exists(Path.Combine(UserData, v))) name = v;
+            }
+            catch { }
+            string p = Path.Combine(UserData, name);
+            if (p != profile) { profile = p; prefStamp = secureStamp = DateTime.MinValue; }
+            return p;
+        }
+    }
 
     public static bool Installed;
     public static int Enabled = -1;    // other extensions enabled in the Default profile
@@ -29,11 +49,11 @@ static class ChromeExt
     {
         try
         {
-            var sp = Path.Combine(Profile, "Secure Preferences");
+            string prof = Profile;
+            var sp = Path.Combine(prof, "Secure Preferences");
             var st = File.GetLastWriteTimeUtc(sp);
             if (st != secureStamp)
             {
-                secureStamp = st;
                 var d = Json.Deserialize<Dictionary<string, object>>(ReadShared(sp));
                 var settings = Dig(d, "extensions", "settings") as Dictionary<string, object>;
                 int n = 0; bool inst = false;
@@ -47,18 +67,20 @@ static class ChromeExt
                         if (kv.Key == Id) { inst = true; continue; }
                         int l = Convert.ToInt32(loc);
                         if (l == 5 || l == 10) continue; // built into Chrome
-                        bool off = e.TryGetValue("disable_reasons", out dis) && dis is System.Collections.ICollection && ((System.Collections.ICollection)dis).Count > 0;
+                        // A list of reasons in current Chrome, a bit mask (number) in older versions.
+                        bool off = e.TryGetValue("disable_reasons", out dis) && dis != null
+                            && (dis is System.Collections.ICollection ? ((System.Collections.ICollection)dis).Count > 0 : !(dis is string) && Convert.ToInt64(dis) != 0);
                         if (!off) n++;
                     }
                 Installed = inst;
                 Enabled = n;
+                secureStamp = st;   // only after a good read: a file caught mid-write is retried next time
             }
 
-            var pp = Path.Combine(Profile, "Preferences");
+            var pp = Path.Combine(prof, "Preferences");
             st = File.GetLastWriteTimeUtc(pp);
             if (st != prefStamp)
             {
-                prefStamp = st;
                 var d = Json.Deserialize<Dictionary<string, object>>(ReadShared(pp));
                 var cmds = Dig(d, "extensions", "commands") as Dictionary<string, object>;
                 Shortcut = null;
@@ -69,18 +91,19 @@ static class ChromeExt
                         if (c == null || !kv.Key.StartsWith("windows:") || !Id.Equals(c.ContainsKey("extension") ? c["extension"] : null)) continue;
                         Shortcut = kv.Key.Substring(8);
                     }
+                prefStamp = st;
             }
-            Disabling = ReadState();
+            Disabling = ReadState(prof);
         }
         catch { }
     }
 
     // Last "isDisablingOtherExts" written to the extension's chrome.storage.sync LevelDB log.
-    static bool? ReadState()
+    static bool? ReadState(string prof)
     {
         try
         {
-            var dir = Path.Combine(Profile, @"Sync Extension Settings\" + Id);
+            var dir = Path.Combine(prof, @"Sync Extension Settings\" + Id);
             foreach (var f in Directory.GetFiles(dir, "*.log").Concat(Directory.GetFiles(dir, "*.ldb").OrderByDescending(x => x)))
             {
                 var m = Regex.Matches(Encoding.UTF8.GetString(ReadBytes(f)), "isDisablingOtherExts.{0,3}?(true|false)");
@@ -203,7 +226,9 @@ sealed class MemWidget : Widget
     {
         if (ticks++ % 3 == 0) Scan();
         if (ticks % 5 == 1) ThreadPool.QueueUserWorkItem(_ => ChromeExt.Refresh());
-        KDrivePause.Check(snap.KDrive != null);
+        var sn = snap;
+        KDrivePause.Check(sn.KDrive != null);
+        if (sn.KDrive != null && !KDrivePause.Paused && ticks % 30 == 1) KDrivePause.Seen(sn.KDriveExe);
     }
 
     void Scan()
@@ -394,7 +419,7 @@ sealed class MemWidget : Widget
         {
             T(g, "kDrive", fText, Theme.Text, X, y);
             T(g, "cerrado", fSmall, Theme.Dim, X + TW(g, "kDrive", fText) + 6, y + 2);
-            if (KDrivePause.Exe != null) ActionPill(g, new RectangleF(R - 58, y - 1, 58, 20), "Abrir", Theme.Green, () => KDrivePause.Resume());
+            if (KDrivePause.Exe != null && File.Exists(KDrivePause.Exe)) ActionPill(g, new RectangleF(R - 58, y - 1, 58, 20), "Abrir", Theme.Green, () => KDrivePause.Resume());
         }
         y += 26;
 
@@ -724,11 +749,18 @@ static class KDrivePause
         if (running && (DateTime.Now - startedAt).TotalSeconds > 60) Clear();
     }
 
+    // Called with every scan that sees kDrive running: an update can move it, so the path is kept current.
+    public static void Seen(string exe)
+    {
+        if (exe != null && File.Exists(exe) && !string.Equals(Exe, exe, StringComparison.OrdinalIgnoreCase))
+        { Settings.Set("kdrive.exe", exe); Settings.Save(); }
+    }
+
     public static void Resume()
     {
         var exe = Exe;
         Clear();
-        if (exe != null && File.Exists(exe) && Process.GetProcessesByName("kDrive").Length == 0)
+        if (exe != null && File.Exists(exe) && Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)).Length == 0)
             try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) }); } catch { }
     }
 

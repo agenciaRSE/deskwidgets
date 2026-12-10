@@ -71,7 +71,9 @@ static class Claude
             "--disable-slash-commands",
             "--no-session-persistence",
         });
-        var psi = new ProcessStartInfo("claude", args)
+        // A widget started at login keeps the PATH of that moment: use the native installer's copy when it exists.
+        string exe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @".local\bin\claude.exe");
+        var psi = new ProcessStartInfo(File.Exists(exe) ? exe : "claude", args)
         {
             UseShellExecute = false,
             CreateNoWindow = true,
@@ -91,9 +93,10 @@ static class Claude
         }
         using (p)
         {
-            using (var stdin = new StreamWriter(p.StandardInput.BaseStream, new UTF8Encoding(false))) stdin.Write(snapshotJson);
+            // Read both pipes before writing stdin: a full stderr pipe would otherwise block both sides.
             var outTask = p.StandardOutput.ReadToEndAsync();
             var errTask = p.StandardError.ReadToEndAsync();
+            using (var stdin = new StreamWriter(p.StandardInput.BaseStream, new UTF8Encoding(false))) stdin.Write(snapshotJson);
             if (!p.WaitForExit(180000))
             {
                 try { p.Kill(); } catch { }
@@ -103,6 +106,7 @@ static class Claude
             Dictionary<string, object> res;
             try { res = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(output); }
             catch { throw new Exception(FirstLine(error != "" ? error : output, "Claude devolvió una respuesta ilegible.")); }
+            if (res == null) throw new Exception(FirstLine(error, "Claude no devolvió nada. ¿Has iniciado sesión? Ejecuta «claude» en una terminal."));
             object isError, structured;
             if (res.TryGetValue("is_error", out isError) && true.Equals(isError))
                 throw new Exception(FirstLine(res.ContainsKey("result") ? res["result"] as string : null, "Claude devolvió un error. ¿Has iniciado sesión? Ejecuta «claude» en una terminal."));
@@ -302,6 +306,7 @@ sealed class AdvisorForm : Form
             return Claude.Analyze(new JavaScriptSerializer().Serialize(data));
         }).ContinueWith(t =>
         {
+            if (IsDisposed) return;   // window closed while Claude was working
             running = false;
             again.Enabled = true;
             busy.Visible = false;

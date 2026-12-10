@@ -15,6 +15,7 @@ static class MemNative
     [DllImport("kernel32.dll", SetLastError = true)] public static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
     [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);
     [DllImport("kernel32.dll")] public static extern bool TerminateProcess(IntPtr h, uint code);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern bool QueryFullProcessImageName(IntPtr h, int flags, System.Text.StringBuilder s, ref int size);
     [DllImport("kernel32.dll")] public static extern bool GetProcessTimes(IntPtr h, out long create, out long exit, out long kernel, out long user);
     [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr p);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
@@ -82,7 +83,8 @@ static class MemScan
     static readonly int SessionId = Process.GetCurrentProcess().SessionId;
     // Command lines never change for a process: cache by pid + creation time.
     static readonly Dictionary<long, string> cmdCache = new Dictionary<long, string>();
-    static readonly HashSet<string> NeedCmd = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "chrome", "claude", "node", "kDrive" };
+    static readonly HashSet<string> NeedCmd = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "chrome", "claude", "node" };
+    static bool IsKDrive(Proc p) { return p.Name.StartsWith("kDrive", StringComparison.OrdinalIgnoreCase); }
 
     // Every process in one syscall (SystemProcessInformation), no handle per process.
     static List<Proc> List()
@@ -204,6 +206,12 @@ static class MemScan
             snap.Browsers.Add(g);
         }
 
+        // 1b. Your Chrome, before the sessions: Claude in Chrome starts it from a claude.exe when it is
+        // closed, and the session would otherwise claim the whole browser (shown as "Chrome cerrado").
+        // Only your own profile: a test Chrome with its own user-data-dir stays with the session that launched it.
+        foreach (var c in all.Where(p => p.Owner == null && IsUserChromeRoot(p)))
+            ClaimChrome(snap, c);
+
         // 2. Claude Code CLI sessions, with their MCP servers and shells.
         foreach (var c in all.Where(IsCliClaude))
         {
@@ -235,26 +243,22 @@ static class MemScan
         if (orphans.Procs.Count > 0) snap.Orphans = orphans;
 
         // 5. kDrive (sync server + its client UI).
-        var kd = all.FirstOrDefault(p => p.Owner == null && p.Name == "kDrive" && (p.Parent == null || p.Parent.Name != "kDrive"));
+        // Any process named kDrive* (kDrive, kDrive_client…), any case; the server kDrive.exe is the root.
+        var kd = all.Where(p => p.Owner == null && IsKDrive(p) && (p.Parent == null || !IsKDrive(p.Parent)))
+                    .OrderBy(p => p.Name.Equals("kDrive", StringComparison.OrdinalIgnoreCase) ? 0 : 1).FirstOrDefault();
         if (kd != null)
         {
             var g = new Group { Kind = GroupKind.KDrive, Key = "kdrive", Title = "kDrive" };
             Claim(g, kd);
-            foreach (var p in all.Where(p => p.Owner == null && p.Name == "kDrive")) Claim(g, p);
+            foreach (var p in all.Where(p => p.Owner == null && IsKDrive(p))) Claim(g, p);
             snap.KDrive = g;
-            snap.KDriveExe = ExePath(kd.Cmd);
+            // The image path from Windows: an unquoted command line (C:\Program Files\…) cannot be split reliably.
+            snap.KDriveExe = ImagePath(kd.Pid);
         }
 
         // 6. Your Chrome (everything not claimed by agent-browser), with the share of its extensions.
         foreach (var c in all.Where(p => p.Owner == null && p.Name == "chrome" && (p.Parent == null || p.Parent.Name != "chrome")))
-        {
-            var g = new Group { Kind = GroupKind.App, Key = "app:chrome:" + c.Pid, Title = "Chrome" };
-            Claim(g, c);
-            snap.ChromeRunning = true;
-            foreach (var p in g.Procs.Where(p => p.Cmd != null && p.Cmd.Contains("--extension-process")))
-            { snap.ChromeExtMem += p.Mem; snap.ChromeExtProcs++; }
-            snap.Apps.Add(g);
-        }
+            ClaimChrome(snap, c);
 
         // 7. WebView2 counted under the app that hosts it (WhatsApp, Outlook, Raycast…).
         var hosts = new Dictionary<string, Group>(StringComparer.OrdinalIgnoreCase);
@@ -291,6 +295,27 @@ static class MemScan
         snap.Sessions = snap.Sessions.OrderByDescending(g => g.Mem).ToList();
         foreach (var g in snap.Apps) if (g.Detail == null) g.Detail = g.Procs.Count == 1 ? "1 proceso" : g.Procs.Count + " procesos";
         return snap;
+    }
+
+    static void ClaimChrome(MemSnapshot snap, Proc c)
+    {
+        var g = new Group { Kind = GroupKind.App, Key = "app:chrome:" + c.Pid, Title = "Chrome" };
+        Claim(g, c);
+        snap.ChromeRunning = true;
+        foreach (var p in g.Procs.Where(p => p.Cmd != null && p.Cmd.Contains("--extension-process")))
+        { snap.ChromeExtMem += p.Mem; snap.ChromeExtProcs++; }
+        snap.Apps.Add(g);
+    }
+
+    // The browser process of a Chrome on your normal profile, whoever started it.
+    static bool IsUserChromeRoot(Proc p)
+    {
+        if (p.Name != "chrome" || (p.Parent != null && p.Parent.Name == "chrome")) return false;
+        string c = p.Cmd;
+        if (string.IsNullOrEmpty(c) || c.Contains("--type=")) return false;
+        return c.IndexOf("--user-data-dir", StringComparison.OrdinalIgnoreCase) < 0
+            && c.IndexOf("--headless", StringComparison.OrdinalIgnoreCase) < 0
+            && c.IndexOf("--remote-debugging", StringComparison.OrdinalIgnoreCase) < 0;
     }
 
     static bool IsAncestorOfSelf(Proc p, Dictionary<int, Proc> byPid)
@@ -354,13 +379,17 @@ static class MemScan
     };
     static string Pretty(string name) { string n; return Names.TryGetValue(name, out n) ? n : name; }
 
-    static string ExePath(string cmd)
+    static string ImagePath(int pid)
     {
-        if (string.IsNullOrEmpty(cmd)) return null;
-        cmd = cmd.Trim();
-        if (cmd.StartsWith("\"")) { int i = cmd.IndexOf('"', 1); return i > 1 ? cmd.Substring(1, i - 1) : null; }
-        int sp = cmd.IndexOf(' ');
-        return sp > 0 ? cmd.Substring(0, sp) : cmd;
+        IntPtr h = MemNative.OpenProcess(MemNative.QueryLimited, false, pid);
+        if (h == IntPtr.Zero) return null;
+        try
+        {
+            var sb = new System.Text.StringBuilder(1024);
+            int n = sb.Capacity;
+            return MemNative.QueryFullProcessImageName(h, 0, sb, ref n) ? sb.ToString(0, n) : null;
+        }
+        finally { MemNative.CloseHandle(h); }
     }
 
     static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };

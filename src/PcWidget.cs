@@ -29,7 +29,7 @@ sealed class PcWidget : Widget
     readonly object offLock = new object();
     sealed class Off { public string Name; public double Ram, Cpu; }
     List<Off> offenders = new List<Off>();
-    bool sampling;
+    volatile bool sampling, sizing;
 
     public PcWidget() : base("pc", 300, 406 + FixedDrives().Length * 22)
     {
@@ -38,7 +38,8 @@ sealed class PcWidget : Widget
         cPerf = pdh.Add(@"\Processor Information(_Total)\% Processor Performance");
         cFreq = pdh.Add(@"\Processor Information(_Total)\Processor Frequency");
         cGpu = pdh.Add(@"\GPU Engine(*engtype_3D)\Utilization Percentage");
-        cIdle = pdh.Add(@"\PhysicalDisk(_Total)\% Idle Time");
+        // Per disk, not _Total: a busy HDD next to two idle disks would show a third of its load.
+        cIdle = pdh.Add(@"\PhysicalDisk(*)\% Idle Time");
         cRead = pdh.Add(@"\PhysicalDisk(_Total)\Disk Read Bytes/sec");
         cWrite = pdh.Add(@"\PhysicalDisk(_Total)\Disk Write Bytes/sec");
         cProcs = pdh.Add(@"\System\Processes");
@@ -58,11 +59,12 @@ sealed class PcWidget : Widget
         pdh.Collect();
         cpu = Clamp(pdh.Get(cCpu));
         ghz = pdh.Get(cFreq) * pdh.Get(cPerf) / 100 / 1000;
-        gpu = Clamp(pdh.Sum(cGpu));
-        disk = Clamp(100 - pdh.Get(cIdle));
+        gpu = Clamp(pdh.MaxPerAdapter(cGpu));
+        disk = Clamp(100 - pdh.MinExceptTotal(cIdle));
         rd = pdh.Get(cRead);
         wr = pdh.Get(cWrite);
-        procs = (int)pdh.Get(cProcs);
+        double np = pdh.Get(cProcs);
+        procs = double.IsNaN(np) ? 0 : (int)np;
 
         var m = new Native.MEMORYSTATUSEX { dwLength = 64 };
         if (Native.GlobalMemoryStatusEx(ref m))
@@ -74,9 +76,19 @@ sealed class PcWidget : Widget
         cpuH.Push((float)(double.IsNaN(cpu) ? 0 : cpu));
         ramH.Push((float)(ramFrac * 100));
 
-        if (ticks++ % 10 == 0)
-            for (int i = 0; i < drives.Length; i++)
-                try { driveFree[i] = drives[i].TotalFreeSpace; driveTotal[i] = drives[i].TotalSize; } catch { }
+        // Off the UI thread: a sleeping USB disk can take seconds to answer. A disk that was unplugged
+        // gets total 0, so its row is hidden instead of showing the last numbers for good.
+        if (ticks++ % 10 == 0 && !sizing)
+        {
+            sizing = true;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                for (int i = 0; i < drives.Length; i++)
+                    try { driveFree[i] = drives[i].TotalFreeSpace; driveTotal[i] = drives[i].TotalSize; }
+                    catch { driveTotal[i] = 0; }
+                sizing = false;
+            });
+        }
 
         if (!sampling && ticks % 8 == 1) SampleOffenders();
     }
@@ -162,7 +174,8 @@ sealed class PcWidget : Widget
         string foot = procs + " procesos";
         var ps = SystemInformation.PowerStatus;
         if ((ps.BatteryChargeStatus & BatteryChargeStatus.NoSystemBattery) == 0 && ps.BatteryChargeStatus != BatteryChargeStatus.Unknown)
-            foot += "  ·  batería " + (ps.BatteryLifePercent * 100).ToString("0") + " %" + (ps.PowerLineStatus == PowerLineStatus.Online ? " (cargando)" : "");
+            foot += "  ·  batería " + (ps.BatteryLifePercent * 100).ToString("0") + " %" + ((ps.BatteryChargeStatus & BatteryChargeStatus.Charging) != 0 ? " (cargando)"
+                : ps.PowerLineStatus == PowerLineStatus.Online ? " (enchufado)" : "");
         T(g, foot, fSmall, Theme.Dim, x, y);
 
         // Heavy apps you can close straight from the widget (RAM/CPU hogs with a window).

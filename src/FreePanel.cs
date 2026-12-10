@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
@@ -231,7 +232,7 @@ sealed class FreePanel : Form
         {
             MemSnapshot s = null;
             try { ChromeExt.Refresh(); s = MemScan.Take(); } catch { }
-            BeginInvoke((Action)(() => Present(s)));
+            Ui(() => Present(s));
         });
     }
 
@@ -278,7 +279,7 @@ sealed class FreePanel : Form
                 Execute = () => Close(g, false),
             });
         }
-        if (s.KDrive != null && !KDrivePause.Paused && s.KDriveExe != null)
+        if (s.KDrive != null && !KDrivePause.Paused && s.KDriveExe != null && File.Exists(s.KDriveExe))
         {
             var g = s.KDrive; string exe = s.KDriveExe;
             l.Add(new Suggestion
@@ -351,17 +352,25 @@ sealed class FreePanel : Form
             foreach (var i in sel)
             {
                 var item = i;
-                BeginInvoke((Action)(() => { item.State = 1; list.Invalidate(); }));
+                Ui(() => { item.State = 1; list.Invalidate(); });
                 bool ok = false;
                 try { ok = item.Execute(); } catch { }
-                BeginInvoke((Action)(() => { item.State = ok ? 2 : 3; list.Invalidate(); }));
+                Ui(() => { item.State = ok ? 2 : 3; list.Invalidate(); });
             }
             Thread.Sleep(2500); // let Windows hand the pages back before measuring
             var m = new Native.MEMORYSTATUSEX { dwLength = 64 };
             Native.GlobalMemoryStatusEx(ref m);
             ulong after = m.ullTotalPhys - m.ullAvailPhys;
-            BeginInvoke((Action)(() => Finish(sel, resumes.Count, after)));
+            Ui(() => Finish(sel, resumes.Count, after));
         });
+    }
+
+    // From a worker thread. The panel may have been closed meanwhile: then there is nothing to update,
+    // and BeginInvoke on a disposed form would throw on the pool thread and end the whole app.
+    void Ui(Action a)
+    {
+        if (IsDisposed || !IsHandleCreated) return;
+        try { BeginInvoke(a); } catch (ObjectDisposedException) { } catch (InvalidOperationException) { }
     }
 
     void Finish(List<Suggestion> sel, int resumes, ulong after)

@@ -31,6 +31,7 @@ static class Settings
     static readonly string file = Path.Combine(dir, "settings.ini");
     static readonly Dictionary<string, string> d = new Dictionary<string, string>();
 
+    // Read by the UI timers and written from worker threads (kDrive pause): every access takes the lock.
     public static void Load()
     {
         try
@@ -38,20 +39,26 @@ static class Settings
             foreach (var line in File.ReadAllLines(file))
             {
                 int i = line.IndexOf('=');
-                if (i > 0) d[line.Substring(0, i)] = line.Substring(i + 1);
+                if (i > 0) lock (d) d[line.Substring(0, i)] = line.Substring(i + 1);
             }
         }
         catch { }
     }
     public static void Save()
     {
-        try { Directory.CreateDirectory(dir); File.WriteAllLines(file, d.Select(kv => kv.Key + "=" + kv.Value)); }
+        try
+        {
+            string[] lines;
+            lock (d) lines = d.Select(kv => kv.Key + "=" + kv.Value).ToArray();
+            Directory.CreateDirectory(dir);
+            lock (file) File.WriteAllLines(file, lines);
+        }
         catch { }
     }
-    public static string Get(string k) { string v; return d.TryGetValue(k, out v) ? v : null; }
-    public static void Set(string k, object v) { d[k] = v.ToString(); }
+    public static string Get(string k) { string v; lock (d) return d.TryGetValue(k, out v) ? v : null; }
+    public static void Set(string k, object v) { lock (d) d[k] = v.ToString(); }
     public static bool Bool(string k, bool def) { var v = Get(k); return v == null ? def : v == "1"; }
-    public static void SetBool(string k, bool v) { d[k] = v ? "1" : "0"; }
+    public static void SetBool(string k, bool v) { lock (d) d[k] = v ? "1" : "0"; }
 }
 
 sealed class History

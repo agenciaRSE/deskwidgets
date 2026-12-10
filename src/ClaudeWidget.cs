@@ -19,6 +19,10 @@ sealed class ClaudeWidget : Widget
     readonly object gate = new object();
     readonly Dictionary<string, long> offsets = new Dictionary<string, long>();
     readonly Dictionary<DateTime, Day> days = new Dictionary<DateTime, Day>();
+    // Claude Code writes one line per content block of a response (thinking, text, tool_use), each with
+    // the same message id and the same usage; resumed and forked sessions copy old lines into a new file.
+    // Count each response once.
+    readonly HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
     int projects;
     volatile bool scanning, scanned;
 
@@ -140,7 +144,8 @@ sealed class ClaudeWidget : Widget
     {
         try
         {
-            var f = Directory.GetFiles(storeDir, "sub-meter_*.json").FirstOrDefault();
+            var f = Directory.GetFiles(storeDir, "sub-meter_*.json")
+                .OrderByDescending(p => File.GetLastWriteTimeUtc(p)).FirstOrDefault();
             if (f == null) return;
             string s = File.ReadAllText(f);
             if (s.IndexOf('\0') >= 0) { SetAside(f); return; }
@@ -197,26 +202,71 @@ sealed class ClaudeWidget : Widget
         return Math.Max(1, (int)t.TotalMinutes) + "m";
     }
 
-    // USD per 1M tokens: input, output, cache write (5 min), cache read. Family picked by name.
+    // USD per 1M tokens: input, output, cache read. Cache writes cost 1.25x input (5 min) or 2x (1 h).
+    // First match wins, so a version goes before the shorter id it starts with (opus-5-5 before opus-5).
+    // List prices of the Claude API, December 2026. An unknown model is priced as the current Opus.
+    static readonly string[] RateIds =
+    {
+        "fable-5-2", "mythos-5-2", "fable-5-1", "mythos-5-1", "fable-5", "mythos-5",
+        "opus-5-5", "opus-5", "opus-4-8", "opus-4-7", "opus-4-6", "opus-4-5", "opus-4-1", "opus-4", "opus",
+        "sonnet-5-5", "sonnet-5", "sonnet",
+        "haiku-5-5", "haiku-4-5", "haiku",
+    };
+    static readonly double[][] RateTable =
+    {
+        new[] { 8.0, 40, 0.20 }, new[] { 8.0, 40, 0.20 }, new[] { 10.0, 50, 1.0 }, new[] { 10.0, 50, 1.0 }, new[] { 10.0, 50, 1.0 }, new[] { 10.0, 50, 1.0 },
+        new[] { 4.0, 20, 0.20 }, new[] { 5.0, 25, 0.5 }, new[] { 5.0, 25, 0.5 }, new[] { 5.0, 25, 0.5 }, new[] { 5.0, 25, 0.5 }, new[] { 5.0, 25, 0.5 }, new[] { 15.0, 75, 1.5 }, new[] { 15.0, 75, 1.5 }, new[] { 15.0, 75, 1.5 },
+        new[] { 2.0, 10, 0.10 }, new[] { 2.0, 10, 0.2 }, new[] { 3.0, 15, 0.3 },
+        new[] { 0.10, 0.50, 0.01 }, new[] { 1.0, 5, 0.1 }, new[] { 0.8, 4, 0.08 },
+    };
+
     static double[] Rates(string model)
     {
-        if (model.IndexOf("opus", StringComparison.Ordinal) >= 0) return new[] { 15.0, 75.0, 18.75, 1.5 };
-        if (model.IndexOf("sonnet", StringComparison.Ordinal) >= 0) return new[] { 3.0, 15.0, 3.75, 0.3 };
-        return new[] { 0.8, 4.0, 1.0, 0.08 }; // fable / haiku-class
+        for (int i = 0; i < RateIds.Length; i++)
+            if (model.IndexOf(RateIds[i], StringComparison.Ordinal) >= 0) return RateTable[i];
+        return RateTable[6];   // opus-5-5
+    }
+
+    // Transcripts only: <project>\*.jsonl and <project>\<session>\subagents\*.jsonl. Folders that are
+    // links are skipped: the memory folders can be junctions into a cloud-synced drive (kDrive), and
+    // listing a cloud folder makes the client download it. One unreadable folder skips only itself.
+    IEnumerable<string> Transcripts()
+    {
+        string[] projs;
+        try { projs = Directory.GetDirectories(root); } catch { yield break; }
+        foreach (var p in projs)
+        {
+            if (IsLink(p)) continue;
+            string[] files = null, subs = null;
+            try { files = Directory.GetFiles(p, "*.jsonl"); subs = Directory.GetDirectories(p); } catch { }
+            if (files != null) foreach (var f in files) yield return f;
+            if (subs == null) continue;
+            foreach (var s in subs)
+            {
+                string agents = Path.Combine(s, "subagents");
+                if (IsLink(s) || !Directory.Exists(agents) || IsLink(agents)) continue;
+                string[] af = null;
+                try { af = Directory.GetFiles(agents, "*.jsonl"); } catch { }
+                if (af != null) foreach (var f in af) yield return f;
+            }
+        }
+    }
+
+    static bool IsLink(string dir)
+    {
+        try { return (File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0; } catch { return true; }
     }
 
     void Scan()
     {
-        string[] files;
-        try { files = Directory.GetFiles(root, "*.jsonl", SearchOption.AllDirectories); }
-        catch { return; }
+        var files = Transcripts().ToList();
         var projDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         lock (gate)
         {
             foreach (var f in files)
             {
-                projDirs.Add(Path.GetDirectoryName(f));
+                projDirs.Add(ProjectOf(f));
                 long off;
                 offsets.TryGetValue(f, out off);
                 long len;
@@ -249,6 +299,15 @@ sealed class ClaudeWidget : Widget
         }
     }
 
+    // The project folder right under root, also for a subagent transcript two levels deeper.
+    string ProjectOf(string f)
+    {
+        string d = Path.GetDirectoryName(f);
+        while (d != null && !string.Equals(Path.GetDirectoryName(d), root, StringComparison.OrdinalIgnoreCase))
+            d = Path.GetDirectoryName(d);
+        return d ?? f;
+    }
+
     static long Grab(string s, string key, int from)
     {
         int i = s.IndexOf(key, from, StringComparison.Ordinal);
@@ -275,6 +334,8 @@ sealed class ClaudeWidget : Widget
         string model = Str(line, "\"model\":\"");
         string ts = Str(line, "\"timestamp\":\"");
         if (model == null || ts == null || model.IndexOf("claude", StringComparison.Ordinal) < 0) return;
+        string id = Str(line, "\"id\":\"msg_");
+        if (id != null && !seen.Add(id + "|" + (Str(line, "\"requestId\":\"") ?? ""))) return;
 
         // Count only the top-level usage totals, not the per-iteration repeats that follow.
         int u = line.IndexOf("\"usage\":{", StringComparison.Ordinal);
@@ -286,6 +347,7 @@ sealed class ClaudeWidget : Widget
         double cw = Grab(slice, "\"cache_creation_input_tokens\":", 0);
         double cr = Grab(slice, "\"cache_read_input_tokens\":", 0);
         double outp = Grab(slice, "\"output_tokens\":", 0);
+        double cw1h = Math.Min(cw, Grab(slice, "\"ephemeral_1h_input_tokens\":", 0));
         if (inp + cw + cr + outp == 0) return;
 
         DateTime date;
@@ -295,7 +357,7 @@ sealed class ClaudeWidget : Widget
         if (!days.TryGetValue(date, out d)) days[date] = d = new Day();
         d.In += inp; d.Out += outp; d.CacheW += cw; d.CacheR += cr;
         var r = Rates(model);
-        d.Cost += (inp * r[0] + outp * r[1] + cw * r[2] + cr * r[3]) / 1e6;
+        d.Cost += (inp * r[0] + outp * r[1] + cr * r[2] + (cw - cw1h) * r[0] * 1.25 + cw1h * r[0] * 2) / 1e6;
 
         double mt;
         d.Models[model] = (d.Models.TryGetValue(model, out mt) ? mt : 0) + inp + cw + cr + outp;
