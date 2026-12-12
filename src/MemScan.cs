@@ -224,7 +224,7 @@ static class MemScan
         }
 
         // 3. Claude Desktop (Electron in WindowsApps) and the MCP servers it starts.
-        foreach (var c in all.Where(p => p.Name == "claude" && p.Owner == null && (p.Parent == null || p.Parent.Name != "claude")))
+        foreach (var c in all.Where(p => p.Name == "claude" && p.Owner == null && !IsChromeBridge(p) && (p.Parent == null || p.Parent.Name != "claude")))
         {
             var g = new Group { Kind = GroupKind.App, Key = "app:claude-desktop", Title = "Claude Desktop", Detail = "app + MCP" };
             Claim(g, c);
@@ -329,8 +329,11 @@ static class MemScan
     static bool IsCliClaude(Proc p)
     {
         return p.Name == "claude" && p.Cmd != null && p.Cmd.IndexOf("WindowsApps", StringComparison.OrdinalIgnoreCase) < 0
-            && p.Cmd.IndexOf("--type=", StringComparison.Ordinal) < 0;
+            && p.Cmd.IndexOf("--type=", StringComparison.Ordinal) < 0 && !IsChromeBridge(p);
     }
+
+    // The process Chrome keeps open for the Claude in Chrome extension: a claude.exe, but not a session.
+    static bool IsChromeBridge(Proc p) { return p.Cmd != null && p.Cmd.IndexOf("--chrome-native-host", StringComparison.Ordinal) >= 0; }
 
     static bool IsMcp(string cmd)
     {

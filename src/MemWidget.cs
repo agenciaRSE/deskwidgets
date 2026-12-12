@@ -300,6 +300,8 @@ sealed class MemWidget : Widget
         float sizeRight = R - 66;
         string size = Fmt(grp.Mem);
         float titleMax = sizeRight - TW(g, size, fSmall) - 10 - X;
+        // A long session name gives up part of its width, so its status (e.g. "working") is always shown.
+        if (grp.Kind == GroupKind.Session) titleMax -= Math.Min(TW(g, detail, fSmall), 84) + 8;
         string title = Fit(g, grp.Title, fText, titleMax);
         T(g, title, fText, Theme.Text, X, y);
         float dx = X + TW(g, title, fText) + 6;
