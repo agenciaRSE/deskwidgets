@@ -265,12 +265,12 @@ sealed class MemWidget : Widget
 
     public static string Ago(DateTime since)
     {
-        if (since == DateTime.MinValue) return "inactiva";
+        if (since == DateTime.MinValue) return L.T("idle", "inactiva");
         var t = DateTime.Now - since;
-        if (t.TotalMinutes < 1) return "inactiva ahora";
-        if (t.TotalHours < 1) return "inactiva " + (int)t.TotalMinutes + " min";
-        if (t.TotalDays < 1) return "inactiva " + (int)t.TotalHours + " h";
-        return "inactiva " + (int)t.TotalDays + " d";
+        if (t.TotalMinutes < 1) return L.T("idle now", "inactiva ahora");
+        if (t.TotalHours < 1) return L.T("idle ", "inactiva ") + (int)t.TotalMinutes + " min";
+        if (t.TotalDays < 1) return L.T("idle ", "inactiva ") + (int)t.TotalHours + " h";
+        return L.T("idle ", "inactiva ") + (int)t.TotalDays + " d";
     }
 
     // Only idle sessions can be closed: busy/shell/waiting ones are in the middle of something.
@@ -278,10 +278,10 @@ sealed class MemWidget : Widget
     {
         switch (st)
         {
-            case "busy": return "trabajando";
-            case "shell": return "ejecutando un comando";
-            case "waiting": return "esperando tu respuesta";
-            case "unknown": return "sin datos de sesión";
+            case "busy": return L.T("working", "trabajando");
+            case "shell": return L.T("running a command", "ejecutando un comando");
+            case "waiting": return L.T("waiting for you", "esperando tu respuesta");
+            case "unknown": return L.T("no session data", "sin datos de sesión");
             default: return st;
         }
     }
@@ -307,7 +307,7 @@ sealed class MemWidget : Widget
         if (!string.IsNullOrEmpty(detail) && room > 30) T(g, Fit(g, detail, fSmall, room), fSmall, Theme.Dim, dx, y + 2);
         TR(g, size, fSmall, Theme.Dim, sizeRight, y + 2);
         var r = new RectangleF(R - 58, y - 1, 58, 20);
-        if (isBusy) T(g, "cerrando…", fSmall, Theme.Dim, r.X + 2, y + 2);
+        if (isBusy) T(g, L.T("closing…", "cerrando…"), fSmall, Theme.Dim, r.X + 2, y + 2);
         else if (act != null) ActionPill(g, r, pill, pc, act);
         else if (pill != null) { float tw = TW(g, pill, fSmall); T(g, pill, fSmall, Theme.Dim, r.X + (r.Width - tw) / 2, y + 2); }
     }
@@ -317,18 +317,18 @@ sealed class MemWidget : Widget
         MemSnapshot s; lock (snapLock) s = snap;
         double frac = s.RamTotal > 0 ? (double)s.RamUsed / s.RamTotal : 0;
 
-        Eyebrow(g, "MEMORIA", X, 14);
+        Eyebrow(g, L.T("MEMORY", "MEMORIA"), X, 14);
         if (flash != null && DateTime.Now < flashUntil) TR(g, flash, fSmall, Theme.Green, HeaderRight, 14);
-        else if (s.CommitLimit > 0) TR(g, "comprometida " + Gb(s.CommitTotal) + " / " + Gb(s.CommitLimit) + " GB", fSmall, Theme.Dim, HeaderRight, 14);
+        else if (s.CommitLimit > 0) TR(g, L.T("committed ", "comprometida ") + Gb(s.CommitTotal) + " / " + Gb(s.CommitLimit) + " GB", fSmall, Theme.Dim, HeaderRight, 14);
         T(g, Gb(s.RamUsed) + " / " + Gb(s.RamTotal) + " GB", fTitle, Theme.Text, X, 30);
-        TR(g, (frac * 100).ToString("0") + " %", fTitle, Theme.Load(frac), R, 30);
+        TR(g, L.Pct(frac * 100), fTitle, Theme.Load(frac), R, 30);
         Spark(g, new RectangleF(X, 56, W, 34), ramH, 100, Theme.Violet, true);
-        T(g, "últimos 10 min", fSmall, Theme.Dim, X, 92);
-        TR(g, "libres " + Gb(s.RamTotal - s.RamUsed) + " GB", fSmall, Theme.Dim, R, 92);
+        T(g, L.T("last 10 min", "últimos 10 min"), fSmall, Theme.Dim, X, 92);
+        TR(g, L.T("free ", "libres ") + Gb(s.RamTotal - s.RamUsed) + " GB", fSmall, Theme.Dim, R, 92);
 
         float y = 118;
         // Biggest apps (Claude Code sessions, test browsers and kDrive have their own rows below).
-        Eyebrow(g, "QUÉ OCUPA MÁS", X, y); y += 18;
+        Eyebrow(g, L.T("USING THE MOST", "QUÉ OCUPA MÁS"), X, y); y += 18;
         foreach (var a in s.Apps.Take(5))
         {
             var grp = a;
@@ -342,7 +342,7 @@ sealed class MemWidget : Widget
                 if (IsHot(zr) || open) Fill(g, zr, 5, open ? Theme.Track : Theme.Hot);
                 Zone(zr, () => ToggleTabs(grp));
             }
-            if (grp.CanClose) Row(g, y, grp, detail, "Cerrar", Theme.Dim, () => AskCloseApp(grp));
+            if (grp.CanClose) Row(g, y, grp, detail, L.T("Close", "Cerrar"), Theme.Dim, () => AskCloseApp(grp));
             else Row(g, y, grp, detail, null, Theme.Dim, null);
             y += 24;
             if (open) y = DrawTabs(g, y, grp);
@@ -353,7 +353,7 @@ sealed class MemWidget : Widget
         {
             y += 8;
             long total = s.Sessions.Sum(x => x.Mem);
-            Eyebrow(g, "CLAUDE CODE · " + s.Sessions.Count + (s.Sessions.Count == 1 ? " SESIÓN" : " SESIONES"), X, y);
+            Eyebrow(g, "CLAUDE CODE · " + s.Sessions.Count + (s.Sessions.Count == 1 ? L.T(" SESSION", " SESIÓN") : L.T(" SESSIONS", " SESIONES")), X, y);
             TR(g, Fmt(total), fSmall, Theme.Dim, R, y);
             y += 18;
             foreach (var ss in s.Sessions.Take(6))
@@ -361,28 +361,28 @@ sealed class MemWidget : Widget
                 var grp = ss;
                 // Idle for half an hour or more: the obvious thing to close, so it stands out.
                 bool stale = grp.StatusSince != DateTime.MinValue && (DateTime.Now - grp.StatusSince).TotalMinutes >= 30;
-                if (grp.CanClose) Row(g, y, grp, Ago(grp.StatusSince), "Cerrar", stale ? Theme.Amber : Theme.Dim, () => AskCloseSession(grp));
-                else Row(g, y, grp, StatusText(grp.Status), "en uso", Theme.Green, null);
+                if (grp.CanClose) Row(g, y, grp, Ago(grp.StatusSince), L.T("Close", "Cerrar"), stale ? Theme.Amber : Theme.Dim, () => AskCloseSession(grp));
+                else Row(g, y, grp, StatusText(grp.Status), L.T("in use", "en uso"), Theme.Green, null);
                 y += 24;
             }
-            if (s.Sessions.Count > 6) { T(g, "+" + (s.Sessions.Count - 6) + " más", fSmall, Theme.Dim, X, y); y += 18; }
+            if (s.Sessions.Count > 6) { T(g, "+" + (s.Sessions.Count - 6) + L.T(" more", " más"), fSmall, Theme.Dim, X, y); y += 18; }
         }
 
         // Test browsers and leftovers.
         if (s.Browsers.Count > 0 || s.Orphans != null)
         {
             y += 8;
-            Eyebrow(g, "RESTOS DE PRUEBAS", X, y); y += 18;
+            Eyebrow(g, L.T("TEST LEFTOVERS", "RESTOS DE PRUEBAS"), X, y); y += 18;
             foreach (var b in s.Browsers.Take(4))
             {
                 var grp = b;
-                Row(g, y, grp, grp.Detail, "Cerrar", Theme.Amber, () => AskCloseBrowser(grp));
+                Row(g, y, grp, grp.Detail, L.T("Close", "Cerrar"), Theme.Amber, () => AskCloseBrowser(grp));
                 y += 24;
             }
             if (s.Orphans != null)
             {
                 var grp = s.Orphans;
-                Row(g, y, grp, grp.Procs.Count(p => p.Name == "node") + " procesos", "Limpiar", Theme.Amber, () => AskCloseOrphans(grp));
+                Row(g, y, grp, grp.Procs.Count(p => p.Name == "node") + L.T(" processes", " procesos"), L.T("Clean up", "Limpiar"), Theme.Amber, () => AskCloseOrphans(grp));
                 y += 24;
             }
         }
@@ -396,19 +396,19 @@ sealed class MemWidget : Widget
         {
             T(g, "kDrive", fText, Theme.Text, X, y);
             var left = KDrivePause.ResumeAt - DateTime.Now;
-            string when = "en pausa · vuelve " + (left.TotalMinutes < 1 ? "ya" : "en " + (left.TotalMinutes >= 60 ? (int)left.TotalHours + " h " + left.Minutes + " min" : Math.Ceiling(left.TotalMinutes) + " min"));
+            string when = L.T("paused · back ", "en pausa · vuelve ") + (left.TotalMinutes < 1 ? L.T("now", "ya") : L.T("in ", "en ") + (left.TotalMinutes >= 60 ? (int)left.TotalHours + " h " + left.Minutes + " min" : Math.Ceiling(left.TotalMinutes) + " min"));
             T(g, when, fSmall, Theme.Amber, X + TW(g, "kDrive", fText) + 6, y + 2);
-            ActionPill(g, new RectangleF(R - 72, y - 1, 72, 20), "Reanudar", Theme.Green, () => KDrivePause.Resume());
+            ActionPill(g, new RectangleF(R - 72, y - 1, 72, 20), L.T("Resume", "Reanudar"), Theme.Green, () => KDrivePause.Resume());
         }
         else if (s.KDrive != null)
         {
             bool kb; lock (snapLock) kb = busy.Contains(s.KDrive.Key);
             T(g, "kDrive", fText, Theme.Text, X, y);
             T(g, Fmt(s.KDrive.Mem), fSmall, Theme.Dim, X + TW(g, "kDrive", fText) + 6, y + 2);
-            if (kb) TR(g, "pausando…", fSmall, Theme.Dim, R, y + 2);
+            if (kb) TR(g, L.T("pausing…", "pausando…"), fSmall, Theme.Dim, R, y + 2);
             else
             {
-                T(g, "pausar", fSmall, Theme.Dim, R - 128 - TW(g, "pausar", fSmall) - 6, y + 2);
+                T(g, L.T("pause", "pausar"), fSmall, Theme.Dim, R - 128 - TW(g, L.T("pause", "pausar"), fSmall) - 6, y + 2);
                 var kdg = s.KDrive; string exe = s.KDriveExe;
                 ActionPill(g, new RectangleF(R - 128, y - 1, 46, 20), "30 min", Theme.Amber, () => AskPause(kdg, exe, 30));
                 ActionPill(g, new RectangleF(R - 78, y - 1, 36, 20), "1 h", Theme.Amber, () => AskPause(kdg, exe, 60));
@@ -418,25 +418,25 @@ sealed class MemWidget : Widget
         else
         {
             T(g, "kDrive", fText, Theme.Text, X, y);
-            T(g, "cerrado", fSmall, Theme.Dim, X + TW(g, "kDrive", fText) + 6, y + 2);
-            if (KDrivePause.Exe != null && File.Exists(KDrivePause.Exe)) ActionPill(g, new RectangleF(R - 58, y - 1, 58, 20), "Abrir", Theme.Green, () => KDrivePause.Resume());
+            T(g, L.T("closed", "cerrado"), fSmall, Theme.Dim, X + TW(g, "kDrive", fText) + 6, y + 2);
+            if (KDrivePause.Exe != null && File.Exists(KDrivePause.Exe)) ActionPill(g, new RectangleF(R - 58, y - 1, 58, 20), L.T("Open", "Abrir"), Theme.Green, () => KDrivePause.Resume());
         }
         y += 26;
 
         // Chrome extensions, through "Disable All Extensions".
         if (ChromeExt.Installed)
         {
-            T(g, "Extensiones", fText, Theme.Text, X, y);
-            string info = ChromeExt.Enabled >= 0 ? ChromeExt.Enabled + " activas" : "";
+            T(g, L.T("Extensions", "Extensiones"), fText, Theme.Text, X, y);
+            string info = ChromeExt.Enabled >= 0 ? ChromeExt.Enabled + L.T(" on", " activas") : "";
             if (s.ChromeExtMem > 0) info += (info.Length > 0 ? " · " : "") + Fmt(s.ChromeExtMem);
-            T(g, info, fSmall, Theme.Dim, X + TW(g, "Extensiones", fText) + 6, y + 2);
+            T(g, info, fSmall, Theme.Dim, X + TW(g, L.T("Extensions", "Extensiones"), fText) + 6, y + 2);
             var pr = new RectangleF(R - 72, y - 1, 72, 20);
-            if (DateTime.Now < extBusyUntil) TR(g, "cambiando…", fSmall, Theme.Dim, R, y + 2);
-            else if (!s.ChromeRunning) TR(g, "Chrome cerrado", fSmall, Theme.Dim, R, y + 2);
-            else if (ChromeExt.Shortcut == null) ActionPill(g, pr, "Configurar", Theme.Amber, ShowExtSetup);
-            else if (ChromeExt.Disabling == true) ActionPill(g, pr, "Encender", Theme.Green, ToggleExt);
-            else if (ChromeExt.Disabling == false) ActionPill(g, pr, "Apagar", Theme.Amber, ToggleExt);
-            else ActionPill(g, pr, "Alternar", Theme.Blue, ToggleExt);
+            if (DateTime.Now < extBusyUntil) TR(g, L.T("switching…", "cambiando…"), fSmall, Theme.Dim, R, y + 2);
+            else if (!s.ChromeRunning) TR(g, L.T("Chrome closed", "Chrome cerrado"), fSmall, Theme.Dim, R, y + 2);
+            else if (ChromeExt.Shortcut == null) ActionPill(g, pr, L.T("Set up", "Configurar"), Theme.Amber, ShowExtSetup);
+            else if (ChromeExt.Disabling == true) ActionPill(g, pr, L.T("Turn on", "Encender"), Theme.Green, ToggleExt);
+            else if (ChromeExt.Disabling == false) ActionPill(g, pr, L.T("Turn off", "Apagar"), Theme.Amber, ToggleExt);
+            else ActionPill(g, pr, L.T("Toggle", "Alternar"), Theme.Blue, ToggleExt);
             y += 26;
         }
 
@@ -445,7 +445,7 @@ sealed class MemWidget : Widget
         var br = new RectangleF(X, y, W, 32);
         Fill(g, br, 7, frac >= AlertAt ? (BtnHot ? Color.FromArgb(90, Theme.Blue) : Color.FromArgb(60, Theme.Blue)) : (BtnHot ? Theme.Hot : Theme.Track));
         Btn = br;
-        string bl = "Liberar memoria…";
+        string bl = L.T("Free up memory…", "Liberar memoria…");
         T(g, bl, fText, frac >= AlertAt ? Theme.Blue : Theme.Text, br.X + (br.Width - TW(g, bl, fText)) / 2, br.Y + 8);
         y += 32;
 
@@ -488,11 +488,11 @@ sealed class MemWidget : Widget
     {
         float x = X + 10;
         tabArea = RectangleF.Empty;
-        if (tabsLoading) { T(g, "Leyendo el administrador de tareas de Chrome…", fSmall, Theme.Dim, x, y); return y + 22; }
+        if (tabsLoading) { T(g, L.T("Reading Chrome's task manager…", "Leyendo el administrador de tareas de Chrome…"), fSmall, Theme.Dim, x, y); return y + 22; }
         if (tabs == null)
         {
-            T(g, Fit(g, tabsError ?? "sin datos", fSmall, R - 80 - x), fSmall, Theme.Amber, x, y + 2);
-            ActionPill(g, new RectangleF(R - 72, y - 1, 72, 20), "Reintentar", Theme.Blue, () => LoadTabs(grp));
+            T(g, Fit(g, tabsError ?? L.T("no data", "sin datos"), fSmall, R - 80 - x), fSmall, Theme.Amber, x, y + 2);
+            ActionPill(g, new RectangleF(R - 72, y - 1, 72, 20), L.T("Retry", "Reintentar"), Theme.Blue, () => LoadTabs(grp));
             return y + 26;
         }
         // Live sizes from our own scan; processes that ended since the read drop out.
@@ -500,8 +500,8 @@ sealed class MemWidget : Widget
         var rows = tabs.Where(t => byPid.ContainsKey(t.Pid)).OrderByDescending(t => byPid[t.Pid].Mem).ToList();
         long rest = grp.Mem - rows.Sum(t => byPid[t.Pid].Mem);
 
-        Eyebrow(g, rows.Count + " PROCESOS CON PESTAÑAS", x, y + 2);
-        ActionPill(g, new RectangleF(R - 72, y - 1, 72, 20), "Actualizar", Theme.Blue, () => LoadTabs(grp));
+        Eyebrow(g, rows.Count + L.T(" PROCESSES WITH TABS", " PROCESOS CON PESTAÑAS"), x, y + 2);
+        ActionPill(g, new RectangleF(R - 72, y - 1, 72, 20), L.T("Refresh", "Actualizar"), Theme.Blue, () => LoadTabs(grp));
         y += 24;
 
         tabScroll = Math.Max(0, Math.Min(tabScroll, rows.Count - TabRows));
@@ -520,7 +520,7 @@ sealed class MemWidget : Widget
             if (more != null) T(g, more, fSmall, Theme.Dim, x + TW(g, label, fSmall) + 6, ry + 2);
             TR(g, size, fSmall, Theme.Dim, sizeRight, ry + 2);
             var tt = t; var pp = p;
-            ActionPill(g, new RectangleF(R - 58, ry, 58, 18), "Cerrar", Theme.Dim, () => AskCloseTab(tt, pp));
+            ActionPill(g, new RectangleF(R - 58, ry, 58, 18), L.T("Close", "Cerrar"), Theme.Dim, () => AskCloseTab(tt, pp));
         }
         // Thin scrollbar when the list is longer than the box (mouse wheel scrolls it).
         if (rows.Count > TabRows)
@@ -531,7 +531,7 @@ sealed class MemWidget : Widget
             Fill(g, new RectangleF(R + 6, ty, 3, th), 1.5f, Theme.Dim);
         }
         y += shown * TabH + 2;
-        if (rest > 0) { T(g, "resto: navegador, GPU, red… " + Fmt(rest), fSmall, Theme.Dim, x, y); y += 18; }
+        if (rest > 0) { T(g, L.T("rest: browser, GPU, network… ", "resto: navegador, GPU, red… ") + Fmt(rest), fSmall, Theme.Dim, x, y); y += 18; }
         return y + 6;
     }
 
@@ -547,16 +547,17 @@ sealed class MemWidget : Widget
     void AskCloseTab(ChromeTask t, Proc p)
     {
         var what = t.Tasks.Take(8).Select(x => "· " + ChromeTabs.Pretty(x));
-        string text = "¿Cerrar el proceso de Chrome de «" + t.Label + "»?\n\n" + string.Join("\n", what) + (t.Tasks.Count > 8 ? "\n· …" : "") +
-            "\n\nLibera ≈ " + Fmt(p.Mem) + ". Es lo mismo que «Finalizar proceso» en el administrador de tareas de Chrome: " +
-            "esas pestañas se quedan abiertas con el aviso «¡Vaya!» y vuelven a cargarse al recargarlas.";
-        if (!Confirm(text, "Cerrar pestañas de Chrome")) return;
+        string text = L.T("End the Chrome process of “" + t.Label + "”?\n\n", "¿Cerrar el proceso de Chrome de «" + t.Label + "»?\n\n") + string.Join("\n", what) + (t.Tasks.Count > 8 ? "\n· …" : "") +
+            L.T("\n\nFrees ≈ ", "\n\nLibera ≈ ") + Fmt(p.Mem) +
+            L.T(". It is the same as “End process” in Chrome's task manager: those tabs stay open with the “Aw, Snap!” page and load again when you reload them.",
+                ". Es lo mismo que «Finalizar proceso» en el administrador de tareas de Chrome: esas pestañas se quedan abiertas con el aviso «¡Vaya!» y vuelven a cargarse al recargarlas.");
+        if (!Confirm(text, L.T("Close Chrome tabs", "Cerrar pestañas de Chrome"))) return;
         long mem = p.Mem;
         tabs.Remove(t);
         ThreadPool.QueueUserWorkItem(_ =>
         {
             try { MemScan.Kill(p); } catch { }
-            BeginInvoke((Action)(() => { flash = "✓ liberados ≈ " + Fmt(mem); flashUntil = DateTime.Now.AddSeconds(10); Scan(); Invalidate(); }));
+            BeginInvoke((Action)(() => { flash = L.T("✓ freed ≈ ", "✓ liberados ≈ ") + Fmt(mem); flashUntil = DateTime.Now.AddSeconds(10); Scan(); Invalidate(); }));
         });
     }
 
@@ -574,7 +575,7 @@ sealed class MemWidget : Widget
         ThreadPool.QueueUserWorkItem(_ =>
         {
             try { MemScan.CloseGroup(grp, polite); } catch { }
-            BeginInvoke((Action)(() => { flash = "✓ liberados ≈ " + Fmt(mem); flashUntil = DateTime.Now.AddSeconds(10); Scan(); Invalidate(); }));
+            BeginInvoke((Action)(() => { flash = L.T("✓ freed ≈ ", "✓ liberados ≈ ") + Fmt(mem); flashUntil = DateTime.Now.AddSeconds(10); Scan(); Invalidate(); }));
         });
     }
 
@@ -583,9 +584,10 @@ sealed class MemWidget : Widget
         MemSnapshot s; lock (snapLock) s = snap;
         // Closing a terminal ends the Claude Code sessions running inside it.
         var inside = s.Sessions.Where(x => x.Procs.Count > 0 && Under(x.Procs[0], grp)).ToList();
-        string extra = grp.Title == "Chrome" ? "\n\nChrome guarda las pestañas: al abrirlo podrás restaurarlas." : "\n\nSe pedirá guardar si hay cambios sin guardar.";
-        if (inside.Count > 0) extra += "\n\n⚠ También se cerrarán " + inside.Count + " sesiones de Claude Code: " + string.Join(", ", inside.Select(x => x.Title)) + ".";
-        if (Confirm("¿Cerrar «" + grp.Title + "»? Libera ≈ " + Fmt(grp.Mem) + "." + extra, "Cerrar " + grp.Title)) Run(grp, true);
+        string extra = grp.Title == "Chrome" ? L.T("\n\nChrome saves the tabs: you can restore them when you open it again.", "\n\nChrome guarda las pestañas: al abrirlo podrás restaurarlas.")
+            : L.T("\n\nYou will be asked to save any unsaved changes.", "\n\nSe pedirá guardar si hay cambios sin guardar.");
+        if (inside.Count > 0) extra += L.T("\n\n⚠ This also closes " + inside.Count + (inside.Count == 1 ? " Claude Code session: " : " Claude Code sessions: "), "\n\n⚠ También se cerrarán " + inside.Count + " sesiones de Claude Code: ") + string.Join(", ", inside.Select(x => x.Title)) + ".";
+        if (Confirm(L.T("Close “" + grp.Title + "”? Frees ≈ ", "¿Cerrar «" + grp.Title + "»? Libera ≈ ") + Fmt(grp.Mem) + "." + extra, L.T("Close ", "Cerrar ") + grp.Title)) Run(grp, true);
     }
 
     static bool Under(Proc p, Group g)
@@ -597,9 +599,10 @@ sealed class MemWidget : Widget
     void AskCloseSession(Group grp)
     {
         string resume = ResumeCommand(grp);
-        string text = "¿Cerrar la sesión de Claude Code «" + grp.Title + "»?\n\nLibera ≈ " + Fmt(grp.Mem) + " (Claude y sus " + (grp.Procs.Count - 1) + " procesos: MCP, shells…).";
-        if (resume != null) text += "\n\nLa conversación queda guardada. Al cerrar se copia al portapapeles el comando para seguirla:\n" + resume;
-        if (!Confirm(text, "Cerrar sesión de Claude Code")) return;
+        string text = L.T("Close the Claude Code session “" + grp.Title + "”?\n\nFrees ≈ ", "¿Cerrar la sesión de Claude Code «" + grp.Title + "»?\n\nLibera ≈ ") + Fmt(grp.Mem)
+            + L.T(" (Claude and its ", " (Claude y sus ") + (grp.Procs.Count - 1) + L.T(" processes: MCPs, shells…).", " procesos: MCP, shells…).");
+        if (resume != null) text += L.T("\n\nThe conversation is saved. Closing copies the command to continue it to the clipboard:\n", "\n\nLa conversación queda guardada. Al cerrar se copia al portapapeles el comando para seguirla:\n") + resume;
+        if (!Confirm(text, L.T("Close Claude Code session", "Cerrar sesión de Claude Code"))) return;
         if (resume != null) try { Clipboard.SetText(resume); } catch { }
         Run(grp, false);
     }
@@ -611,14 +614,18 @@ sealed class MemWidget : Widget
 
     void AskCloseBrowser(Group grp)
     {
-        if (Confirm("¿Cerrar el navegador de pruebas (" + grp.Detail + ")?\n\nLibera ≈ " + Fmt(grp.Mem) + ". Si una sesión de Claude lo está usando, agent-browser lo abrirá de nuevo cuando lo necesite.", "Cerrar navegador de pruebas"))
+        if (Confirm(L.T("Close the test browser (" + grp.Detail + ")?\n\nFrees ≈ ", "¿Cerrar el navegador de pruebas (" + grp.Detail + ")?\n\nLibera ≈ ") + Fmt(grp.Mem)
+                + L.T(". If a Claude session is using it, agent-browser opens it again when needed.", ". Si una sesión de Claude lo está usando, agent-browser lo abrirá de nuevo cuando lo necesite."),
+            L.T("Close test browser", "Cerrar navegador de pruebas")))
             Run(grp, false);
     }
 
     void AskCloseOrphans(Group grp)
     {
         var what = grp.Procs.Where(p => p.Name == "node" && p.Cmd != null).Select(p => Summary(p.Cmd)).Distinct().Take(5);
-        if (Confirm("¿Cerrar los servidores MCP que quedaron abiertos tras cerrar su sesión de Claude?\n\n" + string.Join("\n", what) + "\n\nLibera ≈ " + Fmt(grp.Mem) + ". Ninguna sesión viva los usa.", "Limpiar MCP huérfanos"))
+        if (Confirm(L.T("Close the MCP servers left open after their Claude session ended?\n\n", "¿Cerrar los servidores MCP que quedaron abiertos tras cerrar su sesión de Claude?\n\n") + string.Join("\n", what)
+                + L.T("\n\nFrees ≈ ", "\n\nLibera ≈ ") + Fmt(grp.Mem) + L.T(". No live session uses them.", ". Ninguna sesión viva los usa."),
+            L.T("Clean up orphaned MCPs", "Limpiar MCP huérfanos")))
             Run(grp, false);
     }
 
@@ -633,10 +640,13 @@ sealed class MemWidget : Widget
 
     void AskPause(Group kd, string exe, int minutes)
     {
-        if (exe == null || !File.Exists(exe)) { MessageBox.Show(this, "No encuentro el ejecutable de kDrive para volver a abrirlo luego.", "kDrive"); return; }
+        if (exe == null || !File.Exists(exe)) { MessageBox.Show(this, L.T("The kDrive executable was not found, so it could not be reopened later.", "No encuentro el ejecutable de kDrive para volver a abrirlo luego."), "kDrive"); return; }
         string when = minutes < 60 ? minutes + " min" : (minutes / 60) + " h";
-        if (!Confirm("¿Pausar kDrive " + when + "?\n\nSe cierra ahora (libera ≈ " + Fmt(kd.Mem) + ") y se vuelve a abrir solo a las " + DateTime.Now.AddMinutes(minutes).ToString("HH:mm") +
-                     ". Lo que cambies mientras tanto se sincroniza al reabrirse.\n\nSi cierras los widgets antes, kDrive se reabre al cerrarlos.", "Pausar kDrive")) return;
+        if (!Confirm(L.T("Pause kDrive for " + when + "?\n\nIt closes now (frees ≈ ", "¿Pausar kDrive " + when + "?\n\nSe cierra ahora (libera ≈ ") + Fmt(kd.Mem) +
+                     L.T(") and reopens by itself at ", ") y se vuelve a abrir solo a las ") + L.Time(DateTime.Now.AddMinutes(minutes)) +
+                     L.T(". Anything you change meanwhile syncs when it reopens.\n\nIf you exit the widgets before that, kDrive reopens then.",
+                         ". Lo que cambies mientras tanto se sincroniza al reabrirse.\n\nSi cierras los widgets antes, kDrive se reabre al cerrarlos."),
+                     L.T("Pause kDrive", "Pausar kDrive"))) return;
         KDrivePause.Start(exe, minutes);
         Run(kd, true);
     }
@@ -659,7 +669,7 @@ sealed class MemWidget : Widget
             BeginInvoke((Action)(() =>
             {
                 extBusyUntil = DateTime.MinValue;
-                if (!ok) { flash = "✕ Chrome no respondió al atajo"; flashUntil = DateTime.Now.AddSeconds(10); }
+                if (!ok) { flash = L.T("✕ Chrome ignored the shortcut", "✕ Chrome no respondió al atajo"); flashUntil = DateTime.Now.AddSeconds(10); }
                 Invalidate();
             }));
         });
@@ -669,17 +679,22 @@ sealed class MemWidget : Widget
     {
         try { Clipboard.SetText(ChromeExt.ShortcutsUrl); } catch { }
         MessageBox.Show(this,
+            L.T("To turn extensions on and off from here, give “Disable All Extensions” a shortcut:\n\n" +
+            "1. In Chrome, paste this into the address bar: " + ChromeExt.ShortcutsUrl + " (already copied).\n" +
+            "2. Under “Disable All Extensions” › “Activate the extension”, press Ctrl+Shift+8. The “In Chrome” scope is fine.\n\n" +
+            "When you press the button, the widget brings Chrome to the front for a moment, presses the shortcut and takes you back to the app you were in. " +
+            "The widget detects the shortcut by itself within a few seconds.",
             "Para encender y apagar las extensiones desde aquí, dale un atajo a «Disable All Extensions»:\n\n" +
             "1. En Chrome, pega en la barra de direcciones: " + ChromeExt.ShortcutsUrl + " (ya está copiado).\n" +
             "2. En «Disable All Extensions» › «Activar la extensión», pulsa Ctrl+Shift+8. El ámbito «En Chrome» vale.\n\n" +
             "Al pulsar el botón, el widget trae Chrome al frente un momento, pulsa el atajo y te devuelve a la app en la que estabas. " +
-            "El widget detecta el atajo solo en unos segundos.",
-            "Extensiones de Chrome", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            "El widget detecta el atajo solo en unos segundos."),
+            L.T("Chrome extensions", "Extensiones de Chrome"), MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     public void OnExit() { KDrivePause.ResumeIfPaused(); }
 
-    // ---- "Liberar memoria" panel ----
+    // ---- "Free up memory" panel ----
 
     FreePanel panel;
     protected override void OnButton() { ShowFreePanel(); }
@@ -687,7 +702,7 @@ sealed class MemWidget : Widget
     public void ShowFreePanel()
     {
         if (panel == null || panel.IsDisposed)
-            panel = new FreePanel(() => { flash = "✓ memoria liberada"; flashUntil = DateTime.Now.AddSeconds(10); Scan(); Invalidate(); });
+            panel = new FreePanel(() => { flash = L.T("✓ memory freed", "✓ memoria liberada"); flashUntil = DateTime.Now.AddSeconds(10); Scan(); Invalidate(); });
         panel.Show();
         if (panel.WindowState == FormWindowState.Minimized) panel.WindowState = FormWindowState.Normal;
         panel.Activate();
@@ -716,9 +731,9 @@ sealed class MemWidget : Widget
         var top = s.Apps.Where(g => g.CanClose).Take(2).Select(g => g.Title + " " + Fmt(g.Mem));
         long safe = (s.Orphans != null ? s.Orphans.Mem : 0) + s.Browsers.Sum(g => g.Mem)
             + s.Sessions.Where(g => g.CanClose && g.StatusSince != DateTime.MinValue && (DateTime.Now - g.StatusSince).TotalMinutes >= 30).Sum(g => g.Mem);
-        string body = "Lo que más ocupa: " + string.Join(", ", top) + "."
-            + (safe > 0 ? " Puedes liberar ≈ " + Fmt(safe) + " sin riesgo." : "") + " Pulsa aquí para liberar memoria.";
-        if (Alert != null) Alert("Memoria al " + (frac * 100).ToString("0") + " %", body);
+        string body = L.T("Using the most: ", "Lo que más ocupa: ") + string.Join(", ", top) + "."
+            + (safe > 0 ? L.T(" You can safely free ≈ " + Fmt(safe) + ".", " Puedes liberar ≈ " + Fmt(safe) + " sin riesgo.") : "") + L.T(" Click here to free up memory.", " Pulsa aquí para liberar memoria.");
+        if (Alert != null) Alert(L.T("Memory at ", "Memoria al ") + L.Pct(frac * 100), body);
     }
 }
 

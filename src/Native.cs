@@ -134,7 +134,7 @@ sealed class WifiInfo
             }
         }
     }
-    public string Band { get { return Channel == 0 ? "" : Channel <= 14 ? "2,4 GHz" : "5 GHz"; } }
+    public string Band { get { return Channel == 0 ? "" : Channel <= 14 ? L.T("2.4 GHz", "2,4 GHz") : "5 GHz"; } }
 }
 
 // Native Wi-Fi API: signal, RSSI, link rate and channel without spawning netsh.

@@ -19,7 +19,7 @@ sealed class ChromeTask
 // knows, and exposes its table through UI Automation: read it from there.
 static class ChromeTabs
 {
-    // null = could not read; empty = read, nothing found. Error says why, in Spanish, for the widget.
+    // null = could not read; empty = read, nothing found. Error says why, in the interface language, for the widget.
     public static List<ChromeTask> Read(ICollection<int> browserPids, ICollection<int> chromePids, out string error)
     {
         error = null;
@@ -32,7 +32,7 @@ static class ChromeTabs
             {
                 tm = Open(browserPids);
                 opened = tm != null;
-                if (tm == null) { error = "Chrome no abrió su administrador de tareas"; return null; }
+                if (tm == null) { error = L.T("Chrome did not open its task manager", "Chrome no abrió su administrador de tareas"); return null; }
             }
             SelectFirstTab(tm);
             // Fresh window: rows appear a moment after it opens.
@@ -43,10 +43,10 @@ static class ChromeTabs
                 if (list.Count > 0) break;
                 Thread.Sleep(150);
             }
-            if (list.Count == 0) error = "sin datos: activa la columna «ID de proceso» en el administrador de tareas de Chrome (clic derecho en la cabecera)";
+            if (list.Count == 0) error = L.T("no data: turn on the “Process ID” column in Chrome's task manager (right-click the header)", "sin datos: activa la columna «ID de proceso» en el administrador de tareas de Chrome (clic derecho en la cabecera)");
             return list;
         }
-        catch (Exception e) { error = "no se pudo leer (" + e.GetType().Name + ")"; return null; }
+        catch (Exception e) { error = L.T("could not read it (", "no se pudo leer (") + e.GetType().Name + ")"; return null; }
         finally
         {
             if (opened)
@@ -139,26 +139,33 @@ static class ChromeTabs
         foreach (var t in list)
         {
             // A tab or app names the process better than one of its frames.
-            var main = t.Tasks.FirstOrDefault(x => x.StartsWith("Tab:") || x.StartsWith("App:")) ?? t.Tasks[0];
+            var main = t.Tasks.FirstOrDefault(x => TabKinds.Any(k => x.StartsWith(k + ": "))) ?? t.Tasks[0];
             t.Label = Pretty(main);
             t.More = t.Tasks.Count - 1;
         }
         return list;
     }
 
+    // Chrome writes these prefixes in its own language, which may not be that of Windows: English, Spanish and
+    // Catalan texts from its locale files. An unknown one still shows its name, without the note.
+    static readonly string[] TabKinds = { "Tab", "App", "Pestaña", "Aplicación", "Pestanya", "Aplicació" };
+    static readonly string[] FrameKinds = { "Subframe", "Submarco", "Submarc" };
+    static readonly string[] ExtensionKinds = { "Extension", "Extensión", "Extensió" };
+    static readonly string[] ToolKinds = { "Tool", "Herramienta", "Eina" };
+
     public static string Pretty(string task)
     {
         int i = task.IndexOf(": ");
         if (i < 0) return task;
         string kind = task.Substring(0, i), rest = task.Substring(i + 2).Trim();
-        if (kind.EndsWith("Subframe"))
+        if (FrameKinds.Any(k => kind.StartsWith(k) || kind.EndsWith(k, StringComparison.OrdinalIgnoreCase)))
         {
             Uri u;
             if (Uri.TryCreate(rest, UriKind.Absolute, out u) && !string.IsNullOrEmpty(u.Host)) rest = u.Host.Replace("www.", "");
-            return rest + " (marco)";
+            return rest + L.T(" (frame)", " (marco)");
         }
-        if (kind == "Extension") return "Extensión " + rest;
-        if (kind == "Tool") return rest + " (de Chrome)";
+        if (ExtensionKinds.Contains(kind)) return L.T("Extension ", "Extensión ") + rest;
+        if (ToolKinds.Contains(kind)) return rest + L.T(" (Chrome's own)", " (de Chrome)");
         return rest;
     }
 }

@@ -94,13 +94,14 @@ sealed class ClaudeWidget : Widget
         string old = Settings.Get("claude.sent") ?? "";
         var sent = new HashSet<string>(old.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries));
         var keep = new HashSet<string>();
-        Alert(sent, keep, "ventana 5 h", pct5h, reset5h);
-        Alert(sent, keep, "semana", pctWeek, resetWeek);
+        Alert(sent, keep, "ventana 5 h", "5-hour limit", pct5h, reset5h);
+        Alert(sent, keep, "semana", "weekly limit", pctWeek, resetWeek);
         string now = string.Join(";", keep.OrderBy(k => k).ToArray());
         if (now != old) { Settings.Set("claude.sent", now); Settings.Save(); }
     }
 
-    void Alert(HashSet<string> sent, HashSet<string> keep, string name, double pct, DateTime reset)
+    // name is the Spanish text and also the key saved in settings.ini, so it stays the same in both languages.
+    void Alert(HashSet<string> sent, HashSet<string> keep, string name, string en, double pct, DateTime reset)
     {
         if (pct < 0) { keep.UnionWith(sent.Where(k => k.StartsWith(name + "|"))); return; }   // no data: keep state
         string key = name + "|" + reset.Ticks + "|";
@@ -108,7 +109,7 @@ sealed class ClaudeWidget : Widget
         if (reset <= DateTime.UtcNow)
         {
             if (keep.Contains(key + 100) && keep.Add(key + "reset"))
-                Raise(char.ToUpper(name[0]) + name.Substring(1) + " reiniciada", "Vuelves a tener uso disponible en Claude Code.");
+                Raise(L.T(Cap(en) + " has reset", Cap(name) + " reiniciada"), L.T("You can use Claude Code again.", "Vuelves a tener uso disponible en Claude Code."));
             return;
         }
         int t = Thresholds.FirstOrDefault(x => pct >= x);
@@ -118,12 +119,13 @@ sealed class ClaudeWidget : Widget
         if (reset != DateTime.MaxValue)
         {
             var local = reset.ToLocalTime();
-            at = " Reinicia a las " + local.ToString(reset - DateTime.UtcNow > TimeSpan.FromHours(20) ? "ddd HH:mm" : "HH:mm",
-                new System.Globalization.CultureInfo("es-ES")) + ".";
+            at = L.T(" Resets at ", " Reinicia a las ") + (reset - DateTime.UtcNow > TimeSpan.FromHours(20) ? L.Day(local) + " " : "") + L.Time(local) + ".";
         }
-        if (t >= 100) Raise("Límite de " + name + " alcanzado", "Se ha agotado la " + name + "." + at);
-        else Raise("Claude Code: " + name + " al " + pct.ToString("0") + " %", "Has pasado el " + t + " %." + at);
+        if (t >= 100) Raise(L.T(Cap(en) + " reached", "Límite de " + name + " alcanzado"), L.T("You have used all of your " + en + ".", "Se ha agotado la " + name + ".") + at);
+        else Raise("Claude Code: " + L.T(en + " at ", name + " al ") + L.Pct(pct), L.T("You have passed ", "Has pasado el ") + L.Pct(t) + "." + at);
     }
+
+    static string Cap(string s) { return char.ToUpper(s[0]) + s.Substring(1); }
 
     void Raise(string title, string body) { var h = Notify; if (h != null) h(title, body); }
 
@@ -167,7 +169,7 @@ sealed class ClaudeWidget : Widget
         pct5h = pctWeek = Regenerating;
     }
 
-    const double Regenerating = -2;   // shown as "regenerando…" until sub-meter writes a new file
+    const double Regenerating = -2;   // shown as "rebuilding…" until sub-meter writes a new file
 
     static void ReadWindow(string s, string kind, ref double pct, ref DateTime reset)
     {
@@ -196,7 +198,7 @@ sealed class ClaudeWidget : Widget
     static string Until(DateTime resetUtc)
     {
         var t = resetUtc - DateTime.UtcNow;
-        if (t.TotalSeconds <= 0) return "ahora";
+        if (t.TotalSeconds <= 0) return L.T("now", "ahora");
         if (t.TotalDays >= 1) return (int)t.TotalDays + "d " + t.Hours + "h";
         if (t.TotalHours >= 1) return t.Hours + "h " + t.Minutes + "m";
         return Math.Max(1, (int)t.TotalMinutes) + "m";
@@ -406,7 +408,7 @@ sealed class ClaudeWidget : Widget
         if (v >= 1e3) return (v / 1e3).ToString("0") + " K";
         return v.ToString("0");
     }
-    static string Usd(double v) { return "≈ " + v.ToString(v < 100 ? "0.00" : "0") + " $"; }
+    static string Usd(double v) { string n = v.ToString(v < 100 ? "0.00" : "0"); return L.T("≈ $" + n, "≈ " + n + " $"); }
 
     protected override void Draw(Graphics g)
     {
@@ -414,38 +416,38 @@ sealed class ClaudeWidget : Widget
 
         Eyebrow(g, "CLAUDE", x, 14);
         if (topModel.Length > 0) Badge(g, topModel, Theme.Violet, HeaderRight, 12);
-        T(g, "Consumo de Claude", fTitle, Theme.Text, x, 30);
-        T(g, scanned ? projects + " proyectos · uso local" : "calculando…", fSmall, Theme.Dim, x, 52);
+        T(g, L.T("Claude usage", "Consumo de Claude"), fTitle, Theme.Text, x, 30);
+        T(g, scanned ? projects + L.T(projects == 1 ? " project · local usage" : " projects · local usage", " proyectos · uso local") : L.T("calculating…", "calculando…"), fSmall, Theme.Dim, x, 52);
         DrawClawd(g);
 
         // Plan limits: the 5-hour and weekly windows as progress bars (from the sub-meter plugin).
-        PlanBar(g, "Límite 5h", pct5h, motion ? show5h : pct5h, reset5h, x, 78, w, r);
-        PlanBar(g, "Límite semanal", pctWeek, motion ? showWeek : pctWeek, resetWeek, x, 110, w, r);
+        PlanBar(g, L.T("5h limit", "Límite 5h"), pct5h, motion ? show5h : pct5h, reset5h, x, 78, w, r);
+        PlanBar(g, L.T("Weekly limit", "Límite semanal"), pctWeek, motion ? showWeek : pctWeek, resetWeek, x, 110, w, r);
 
         // Today hero: tokens left, API-equivalent cost right.
-        Eyebrow(g, "HOY", x, 148);
+        Eyebrow(g, L.T("TODAY", "HOY"), x, 148);
         T(g, Tk(todayTok) + " tok", fBig, Theme.Blue, x, 164);
         TR(g, Usd(todayCost), fBig, Theme.Violet, r, 164);
-        T(g, "Entrada " + Tk(todayIn) + "  ·  Salida " + Tk(todayOut) + "  ·  Caché " + Tk(todayCache),
+        T(g, L.T("Input ", "Entrada ") + Tk(todayIn) + L.T("  ·  Output ", "  ·  Salida ") + Tk(todayOut) + L.T("  ·  Cache ", "  ·  Caché ") + Tk(todayCache),
             fSmall, Theme.Dim, x, 194);
 
         // 14-day sparkline.
         Spark(g, new RectangleF(x, 214, w, 32), spark, spark.Max(), Theme.Green, true);
-        T(g, "últimos 14 días", fSmall, Theme.Dim, x, 250);
+        T(g, L.T("last 14 days", "últimos 14 días"), fSmall, Theme.Dim, x, 250);
 
         Line(g, x, 274, w);
-        Stat(g, "ESTA SEMANA", Tk(weekTok) + " · " + Usd(weekCost), Theme.Text, x, 286);
-        Stat(g, "ESTE MES", Tk(monthTok) + " · " + Usd(monthCost), Theme.Text, x + 140, 286);
+        Stat(g, L.T("THIS WEEK", "ESTA SEMANA"), Tk(weekTok) + " · " + Usd(weekCost), Theme.Text, x, 286);
+        Stat(g, L.T("THIS MONTH", "ESTE MES"), Tk(monthTok) + " · " + Usd(monthCost), Theme.Text, x + 140, 286);
     }
 
     // shown: the eased value the bar and its % count up through; pct: the real one, for colour.
     void PlanBar(Graphics g, string label, double pct, double shown, DateTime reset, float x, float y, float w, float r)
     {
         T(g, label, fSmall, Theme.Dim, x, y);
-        if (pct < 0) { TR(g, pct == Regenerating ? "regenerando…" : "sin datos", fSmall, Theme.Dim, r, y); Bar(g, x, y + 17, w, 6, double.NaN, Theme.Track); return; }
+        if (pct < 0) { TR(g, pct == Regenerating ? L.T("rebuilding…", "regenerando…") : L.T("no data", "sin datos"), fSmall, Theme.Dim, r, y); Bar(g, x, y + 17, w, 6, double.NaN, Theme.Track); return; }
         Color c = Theme.Load(pct / 100);
-        TR(g, "reset " + Until(reset), fSmall, Theme.Dim, r, y);
-        TR(g, Math.Max(0, shown).ToString("0") + " %", fSmall, c, r - 70, y);
+        TR(g, L.T(reset <= DateTime.UtcNow ? "resets " : "resets in ", "reset ") + Until(reset), fSmall, Theme.Dim, r, y);
+        TR(g, L.Pct(Math.Max(0, shown)), fSmall, c, r - (L.Es ? 70 : 92), y);
         // >= 90 %: the bar glows (CSS glow, brightness 1.35 at mid-cycle, 1.2 s).
         Bar(g, x, y + 17, w, 6, Math.Max(0, shown) / 100, motion && pct >= 90 ? Mix(c, Color.White, 0.35f * Pulse(Now, 1.2f)) : c);
     }

@@ -266,7 +266,7 @@ abstract class Widget : Form
         bool hot = (!Btn.IsEmpty && Btn.Contains(lp)) || !hz.IsEmpty;
         if (hot != BtnHot || hz != hotZone)
         {
-            if (hz == Pin) pinTip.Show(Pinned ? "Soltar (volver al escritorio)" : "Fijar encima de las ventanas", this, e.X, e.Y + (int)(20 * S));
+            if (hz == Pin) pinTip.Show(Pinned ? L.T("Unpin (back to the desktop)", "Soltar (volver al escritorio)") : L.T("Pin above other windows", "Fijar encima de las ventanas"), this, e.X, e.Y + (int)(20 * S));
             else if (hotZone == Pin) pinTip.Hide(this);
             BtnHot = !hz.IsEmpty ? false : (!Btn.IsEmpty && Btn.Contains(lp));
             hotZone = hz;
@@ -309,7 +309,7 @@ abstract class Widget : Form
     protected void Zone(RectangleF r, Action onClick) { zones.Add(new KeyValuePair<RectangleF, Action>(r, onClick)); }
     protected bool IsHot(RectangleF r) { return hotZone == r; }
 
-    // A small pill button with its own action (e.g. "Cerrar"). Registers a click zone.
+    // A small pill button with its own action (e.g. "Close"). Registers a click zone.
     protected void ActionPill(Graphics g, RectangleF r, string label, Color c, Action onClick)
     {
         zones.Add(new KeyValuePair<RectangleF, Action>(r, onClick));

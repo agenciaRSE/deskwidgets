@@ -262,10 +262,10 @@ sealed class NetWidget : Widget
         if (!double.IsNaN(ping)) score -= ping <= 30 ? 0 : ping <= 80 ? 10 : ping <= 150 ? 25 : 45;
         if (!double.IsNaN(jitter)) score -= jitter <= 10 ? 0 : jitter <= 30 ? 10 : jitter <= 60 ? 20 : 35;
         if (!double.IsNaN(loss)) score -= loss < 1 ? 0 : loss < 5 ? 25 : 60;
-        if (score >= 85) { color = Theme.Green; return "Excelente"; }
-        if (score >= 65) { color = Theme.Green; return "Buena"; }
-        if (score >= 40) { color = Theme.Amber; return "Regular"; }
-        color = Theme.Red; return "Mala";
+        if (score >= 85) { color = Theme.Green; return L.T("Excellent", "Excelente"); }
+        if (score >= 65) { color = Theme.Green; return L.T("Good", "Buena"); }
+        if (score >= 40) { color = Theme.Amber; return L.T("Fair", "Regular"); }
+        color = Theme.Red; return L.T("Poor", "Mala");
     }
 
     // ---------- drawing ----------
@@ -287,21 +287,21 @@ sealed class NetWidget : Widget
         var wf = wifi;
 
         // Header
-        Eyebrow(g, "CONEXIÓN", x, 14);
-        if (nic == null) Badge(g, "Sin red", Theme.Red, HeaderRight, 11);
-        // The speed test saturates the line on purpose; rating it then would always say "Mala".
-        else if (testing) Badge(g, "Midiendo…", Theme.Blue, HeaderRight, 11);
+        Eyebrow(g, L.T("CONNECTION", "CONEXIÓN"), x, 14);
+        if (nic == null) Badge(g, L.T("No network", "Sin red"), Theme.Red, HeaderRight, 11);
+        // The speed test saturates the line on purpose; rating it then would always say "Poor".
+        else if (testing) Badge(g, L.T("Testing…", "Midiendo…"), Theme.Blue, HeaderRight, 11);
         else
         {
             Color qc;
             string q = Rate(wf == null ? -1 : wf.Signal, avg, jitter, loss, out qc);
-            if (!double.IsNaN(loss) && loss >= 100) { q = "Sin internet"; qc = Theme.Red; }
+            if (!double.IsNaN(loss) && loss >= 100) { q = L.T("No internet", "Sin internet"); qc = Theme.Red; }
             Badge(g, q, qc, HeaderRight, 11);
         }
-        string name = nic == null ? "Desconectado" : wf != null ? wf.Ssid : "Ethernet";
+        string name = nic == null ? L.T("Disconnected", "Desconectado") : wf != null ? wf.Ssid : "Ethernet";
         T(g, name, fTitle, Theme.Text, x, 30);
-        string detail = nic == null ? "Sin adaptador activo"
-            : wf != null ? wf.Standard + " · " + wf.Band + " · canal " + wf.Channel
+        string detail = nic == null ? L.T("No active adapter", "Sin adaptador activo")
+            : wf != null ? wf.Standard + " · " + wf.Band + L.T(" · channel ", " · canal ") + wf.Channel
             : nic.Description;
         T(g, detail, fSmall, Theme.Dim, x, 52);
 
@@ -310,19 +310,19 @@ sealed class NetWidget : Widget
         if (wf != null)
         {
             Color sc = wf.Signal >= 60 ? Theme.Green : wf.Signal >= 35 ? Theme.Amber : Theme.Red;
-            T(g, "Señal " + wf.Signal + " %  ·  " + wf.Rssi + " dBm", fText, Theme.Text, x, y);
-            TR(g, "Enlace " + wf.RxMbps.ToString("0") + " Mb/s", fSmall, Theme.Dim, r, y + 2);
+            T(g, L.T("Signal ", "Señal ") + L.Pct(wf.Signal) + "  ·  " + wf.Rssi + " dBm", fText, Theme.Text, x, y);
+            TR(g, L.T("Link ", "Enlace ") + wf.RxMbps.ToString("0") + " Mb/s", fSmall, Theme.Dim, r, y + 2);
             Bar(g, x, y + 21, w, 5, wf.Signal / 100.0, sc);
         }
         else if (nic != null)
         {
-            T(g, "Enlace " + Mbps(nic.Speed), fText, Theme.Text, x, y);
+            T(g, L.T("Link ", "Enlace ") + Mbps(nic.Speed), fText, Theme.Text, x, y);
         }
 
         // Throughput
         y = 110;
-        Eyebrow(g, "↓ DESCARGA", x, y);
-        Eyebrow(g, "↑ SUBIDA", x + w / 2, y);
+        Eyebrow(g, L.T("↓ DOWNLOAD", "↓ DESCARGA"), x, y);
+        Eyebrow(g, L.T("↑ UPLOAD", "↑ SUBIDA"), x + w / 2, y);
         T(g, Rate(downNow), fBig, Theme.Blue, x, y + 13);
         T(g, Rate(upNow), fBig, Theme.Violet, x + w / 2, y + 13);
         var sr = new RectangleF(x, y + 46, w, 36);
@@ -335,7 +335,7 @@ sealed class NetWidget : Widget
         Color lc = double.IsNaN(avg) ? Theme.Text : avg <= 50 ? Theme.Green : avg <= 120 ? Theme.Amber : Theme.Red;
         Stat(g, "INTERNET", Ms(avg), lc, x, y);
         Stat(g, "JITTER", Ms(jitter), Theme.Text, x + 70, y);
-        Stat(g, "PÉRDIDA", double.IsNaN(loss) ? "—" : loss.ToString("0") + " %", loss > 0 ? Theme.Amber : Theme.Text, x + 138, y);
+        Stat(g, L.T("LOSS", "PÉRDIDA"), double.IsNaN(loss) ? "—" : L.Pct(loss), loss > 0 ? Theme.Amber : Theme.Text, x + 138, y);
         Stat(g, "ROUTER", Ms(routerMs), Theme.Text, x + 210, y);
 
         // Devices
@@ -343,14 +343,14 @@ sealed class NetWidget : Widget
         Line(g, x, y, w);
         y += 10;
         var devs = devices;
-        T(g, "Dispositivos en la red", fText, Theme.Text, x, y);
+        T(g, L.T("Devices on the network", "Dispositivos en la red"), fText, Theme.Text, x, y);
         TR(g, devs == null ? "…" : devs.Count.ToString(), fTitle, Theme.Text, r, y - 2);
         T(g, ipLocal == "" ? "—" : ipLocal + "  →  router " + gateway, fSmall, Theme.Dim, x, y + 18);
         devRect = new RectangleF(x, y - 4, w, 38);
 
         // Speed test
         y = 296;
-        Button(g, new RectangleF(x, y, 136, 28), testing ? "Midiendo…" : "Test de velocidad", !testing);
+        Button(g, new RectangleF(x, y, 136, 28), testing ? L.T("Testing…", "Midiendo…") : L.T("Speed test", "Test de velocidad"), !testing);
         string res = testResult;
         if (res != "")
         {
@@ -393,7 +393,7 @@ sealed class NetWidget : Widget
     static string Ago(DateTime t)
     {
         var m = (int)(DateTime.Now - t).TotalMinutes;
-        return m < 1 ? "ahora" : m < 60 ? "hace " + m + " min" : "hace " + (m / 60) + " h";
+        return m < 1 ? L.T("just now", "ahora") : m < 60 ? L.T(m + " min ago", "hace " + m + " min") : L.T(m / 60 + " h ago", "hace " + m / 60 + " h");
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -406,7 +406,7 @@ sealed class NetWidget : Widget
             var sb = new StringBuilder();
             foreach (var d in devs.OrderBy(d => NetMath.ToHost(d.Ip)))
                 sb.AppendLine(d.Ip + "\t" + d.Mac + (d.Name == "" ? "" : "\t" + d.Name));
-            tip.Show(sb.Length == 0 ? "Ningún dispositivo detectado" : sb.ToString().TrimEnd(), this, e.X + 12, e.Y + 16);
+            tip.Show(sb.Length == 0 ? L.T("No devices found", "Ningún dispositivo detectado") : sb.ToString().TrimEnd(), this, e.X + 12, e.Y + 16);
             tipShown = true;
         }
         else if (!over && tipShown) { tip.Hide(this); tipShown = false; }

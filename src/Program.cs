@@ -42,6 +42,7 @@ static class Program
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Settings.Load();
+            L.Init();
 
             net = new NetWidget();
             pc = new PcWidget();
@@ -61,7 +62,7 @@ static class Program
             var ui = SynchronizationContext.Current; // set by WinForms once the first control exists
             ThreadPool.RegisterWaitForSingleObject(showSignal, (o, t) => ui.Post(_ => ShowAll(), null), null, -1, false);
             cl.Notify += (title, body) => { memBalloon = false; tray.ShowBalloonTip(10000, title, body, ToolTipIcon.Warning); };
-            // High-memory alert: clicking the balloon opens the "Liberar memoria" panel.
+            // High-memory alert: clicking the balloon opens the "Free up memory" panel.
             mem.Alert += (title, body) => { memBalloon = true; tray.ShowBalloonTip(15000, title, body, ToolTipIcon.Warning); };
             tray.BalloonTipClicked += (s, e) => { if (memBalloon) mem.ShowFreePanel(); };
 
@@ -77,18 +78,18 @@ static class Program
     static ContextMenuStrip BuildMenu()
     {
         var m = new ContextMenuStrip();
-        var iNet = new ToolStripMenuItem("Widget de red");
-        var iPc = new ToolStripMenuItem("Widget de rendimiento");
-        var iCl = new ToolStripMenuItem("Widget de Claude");
-        var iMem = new ToolStripMenuItem("Widget de memoria");
-        var iTop = new ToolStripMenuItem("Fijar todos encima de las ventanas");
-        var iRun = new ToolStripMenuItem("Iniciar con Windows");
-        var iExit = new ToolStripMenuItem("Salir");
-        var iAi = new ToolStripMenuItem("Analizar con Claude…") { Font = new Font(m.Font, FontStyle.Bold) };
+        var iNet = new ToolStripMenuItem(L.T("Network widget", "Widget de red"));
+        var iPc = new ToolStripMenuItem(L.T("System widget", "Widget de rendimiento"));
+        var iCl = new ToolStripMenuItem(L.T("Claude widget", "Widget de Claude"));
+        var iMem = new ToolStripMenuItem(L.T("Memory widget", "Widget de memoria"));
+        var iTop = new ToolStripMenuItem(L.T("Pin all above other windows", "Fijar todos encima de las ventanas"));
+        var iRun = new ToolStripMenuItem(L.T("Start with Windows", "Iniciar con Windows"));
+        var iExit = new ToolStripMenuItem(L.T("Exit", "Salir"));
+        var iAi = new ToolStripMenuItem(L.T("Analyze with Claude…", "Analizar con Claude…")) { Font = new Font(m.Font, FontStyle.Bold) };
         iAi.Click += (s, e) => ShowAdvisor();
-        var iFree = new ToolStripMenuItem("Liberar memoria…") { Font = new Font(m.Font, FontStyle.Bold) };
+        var iFree = new ToolStripMenuItem(L.T("Free up memory…", "Liberar memoria…")) { Font = new Font(m.Font, FontStyle.Bold) };
         iFree.Click += (s, e) => mem.ShowFreePanel();
-        var iAlert = new ToolStripMenuItem("Avisar si la memoria pasa del 85 %");
+        var iAlert = new ToolStripMenuItem(L.T("Alert when memory goes over 85%", "Avisar si la memoria pasa del 85 %"));
         iAlert.Click += (s, e) => MemWidget.AlertsOn = !MemWidget.AlertsOn;
         iNet.Click += (s, e) => Toggle(net, "net");
         iPc.Click += (s, e) => Toggle(pc, "pc");

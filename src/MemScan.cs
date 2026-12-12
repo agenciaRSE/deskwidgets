@@ -191,23 +191,23 @@ static class MemScan
             var g = new Group { Kind = GroupKind.Browser, Key = "ab:" + d.Pid, BrowserSession = session ?? "" };
             Claim(g, d);
             string url = session == null ? null : ReadTargetUrl(session);
-            g.Title = "Navegador de pruebas" + (session != null && session != "default" ? " · " + session : "");
+            g.Title = L.T("Test browser", "Navegador de pruebas") + (session != null && session != "default" ? " · " + session : "");
             g.Detail = Host(url) ?? "agent-browser";
             var owner = Ancestor(d, p => IsCliClaude(p));
-            if (owner != null) g.Detail += " · de " + SessionLabel(owner.Pid);
+            if (owner != null) g.Detail += L.T(" · from ", " · de ") + SessionLabel(owner.Pid);
             snap.Browsers.Add(g);
         }
         // Test Chrome whose daemon is gone (agent-browser user-data-dir in its command line).
         foreach (var c in all.Where(p => p.Owner == null && p.Name == "chrome" && (p.Parent == null || p.Parent.Name != "chrome")
                                          && p.Cmd != null && p.Cmd.Contains("agent-browser-chrome")))
         {
-            var g = new Group { Kind = GroupKind.Browser, Key = "ab:" + c.Pid, Title = "Navegador de pruebas", Detail = "sin agent-browser (huérfano)" };
+            var g = new Group { Kind = GroupKind.Browser, Key = "ab:" + c.Pid, Title = L.T("Test browser", "Navegador de pruebas"), Detail = L.T("no agent-browser (orphan)", "sin agent-browser (huérfano)") };
             Claim(g, c);
             snap.Browsers.Add(g);
         }
 
         // 1b. Your Chrome, before the sessions: Claude in Chrome starts it from a claude.exe when it is
-        // closed, and the session would otherwise claim the whole browser (shown as "Chrome cerrado").
+        // closed, and the session would otherwise claim the whole browser (shown as "Chrome closed").
         // Only your own profile: a test Chrome with its own user-data-dir stays with the session that launched it.
         foreach (var c in all.Where(p => p.Owner == null && IsUserChromeRoot(p)))
             ClaimChrome(snap, c);
@@ -232,7 +232,7 @@ static class MemScan
         }
 
         // 4. MCP servers / node left behind when their Claude session ended.
-        var orphans = new Group { Kind = GroupKind.Orphans, Key = "orphans", Title = "MCP huérfanos", Detail = "su sesión de Claude ya terminó" };
+        var orphans = new Group { Kind = GroupKind.Orphans, Key = "orphans", Title = L.T("Orphaned MCPs", "MCP huérfanos"), Detail = L.T("their Claude session has ended", "su sesión de Claude ya terminó") };
         foreach (var n in all.Where(p => p.Owner == null && p.Name == "node" && IsMcp(p.Cmd)))
         {
             if (n.Parent != null && n.Parent.Name == "node" && n.Parent.Owner == null) continue; // the root claims it
@@ -271,7 +271,7 @@ static class MemScan
             Claim(g, w);
             if (host != null && host.Owner == null) { Claim(g, host); }
         }
-        foreach (var g in hosts.Values) { g.Detail = "con WebView2"; snap.Apps.Add(g); }
+        foreach (var g in hosts.Values) { g.Detail = L.T("with WebView2", "con WebView2"); snap.Apps.Add(g); }
 
         // 8. Everything else, by app name. System processes and this widget are never offered.
         var rest = new Dictionary<string, Group>(StringComparer.OrdinalIgnoreCase);
@@ -293,7 +293,7 @@ static class MemScan
         if (snap.KDrive != null) snap.KDrive.Mem = snap.KDrive.Procs.Sum(p => p.Mem);
         snap.Apps = snap.Apps.Where(g => g.Mem > 0).OrderByDescending(g => g.Mem).ToList();
         snap.Sessions = snap.Sessions.OrderByDescending(g => g.Mem).ToList();
-        foreach (var g in snap.Apps) if (g.Detail == null) g.Detail = g.Procs.Count == 1 ? "1 proceso" : g.Procs.Count + " procesos";
+        foreach (var g in snap.Apps) if (g.Detail == null) g.Detail = g.Procs.Count == 1 ? L.T("1 process", "1 proceso") : g.Procs.Count + L.T(" processes", " procesos");
         return snap;
     }
 
@@ -373,11 +373,21 @@ static class MemScan
     static readonly Dictionary<string, string> Names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         { "WhatsApp.Root", "WhatsApp" }, { "olk", "Outlook" }, { "PowerToys.Peek.UI", "PowerToys Peek" },
-        { "SearchHost", "Búsqueda de Windows" }, { "msedge", "Edge" }, { "MsMpEng", "Defender" },
-        { "Memory Compression", "Memoria comprimida" }, { "svchost", "Servicios de Windows" }, { "explorer", "Explorador" },
+        { "SearchHost", "Windows Search" }, { "msedge", "Edge" }, { "MsMpEng", "Defender" },
+        { "Memory Compression", "Compressed memory" }, { "svchost", "Windows services" }, { "explorer", "File Explorer" },
         { "warp", "Warp" }, { "powershell", "PowerShell" },
     };
-    static string Pretty(string name) { string n; return Names.TryGetValue(name, out n) ? n : name; }
+    static readonly Dictionary<string, string> NamesEs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        { "SearchHost", "Búsqueda de Windows" }, { "Memory Compression", "Memoria comprimida" },
+        { "svchost", "Servicios de Windows" }, { "explorer", "Explorador" },
+    };
+    static string Pretty(string name)
+    {
+        string n;
+        if (L.Es && NamesEs.TryGetValue(name, out n)) return n;
+        return Names.TryGetValue(name, out n) ? n : name;
+    }
 
     static string ImagePath(int pid)
     {

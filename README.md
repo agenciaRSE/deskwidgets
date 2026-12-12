@@ -1,158 +1,167 @@
 # DeskWidgets
 
-Cuatro widgets de escritorio nativos para Windows 10/11 en un único proceso ligero (~90 MB de RAM con PowerShell de anfitrión, <0,1 % de CPU). Sin dependencias ni instaladores: se compilan con el compilador de C# que ya trae .NET Framework 4.8.
+*[Leer en español](README.es.md)*
 
-![Los cuatro widgets en el escritorio: Conexión, Sistema, Claude y Memoria (este último con datos de ejemplo)](docs/widgets.png)
+Four native desktop widgets for Windows 10/11 in a single light process (~90 MB of RAM with PowerShell as the host, <0.1% CPU). No dependencies and no installers: they are compiled with the C# compiler that already ships with .NET Framework 4.8.
 
-| Widget | Qué muestra |
+![The four widgets on the desktop: Connection, System, Claude and Memory (sample data)](docs/widgets.png)
+
+| Widget | What it shows |
 |---|---|
-| **Conexión** | SSID, estándar Wi-Fi, banda y canal, señal en % y dBm, velocidad de enlace, descarga/subida en vivo con gráfica de 60 s, latencia a 1.1.1.1, jitter, pérdida de paquetes, latencia al router, dispositivos en la red y test de velocidad bajo demanda (Cloudflare). |
-| **Sistema** | CPU (mismo % que el Administrador de tareas, GHz actuales), RAM, GPU, actividad de disco y MB/s, espacio de cada unidad, tiempo encendido, procesos y batería. Incluye **cerrar apps pesadas** y **análisis con Claude**. |
-| **Claude** | Consumo de Claude Code: tokens de hoy/semana/mes, coste equivalente a precios API, gráfica de 14 días, y barras de progreso de los límites de **5 h** y **semanal** del plan. |
-| **Memoria** | Para cuando hace falta liberar RAM: uso y memoria comprometida con gráfica de 10 min, lo que más ocupa agrupado como tú lo reconoces (Chrome, cada sesión de Claude Code con sus MCP, Claude Desktop, apps con WebView2, navegadores de agent-browser, MCP huérfanos), y acciones para cerrarlo, **pausar kDrive** 30 min / 1 h / 2 h y **apagar o encender las extensiones de Chrome**. |
+| **Connection** | SSID, Wi-Fi standard, band and channel, signal in % and dBm, link speed, live download/upload with a 60 s chart, latency to 1.1.1.1, jitter, packet loss, latency to the router, devices on the network and an on-demand speed test (Cloudflare). |
+| **System** | CPU (same % as Task Manager, current GHz), RAM, GPU, disk activity and MB/s, space on each drive, uptime, processes and battery. Includes **closing heavy apps** and **analysis with Claude**. |
+| **Claude** | Claude Code usage: tokens for today/week/month, cost equivalent at API prices, 14-day chart, and progress bars for the plan's **5-hour** and **weekly** limits. |
+| **Memory** | For when you need to free up RAM: usage and committed memory with a 10 min chart, what takes the most space grouped the way you know it (Chrome, each Claude Code session with its MCPs, Claude Desktop, apps with WebView2, agent-browser browsers, orphaned MCPs), and actions to close it, **pause kDrive** for 30 min / 1 h / 2 h and **turn Chrome extensions off or on**. |
 
-## Requisitos
+## Language
 
-- **Windows 10 o 11** (incluye .NET Framework 4.8, así que `csc.exe` ya está presente — no hace falta instalar nada).
-- **PowerShell** (el de serie en Windows).
+The widgets follow the display language of Windows: **Spanish** if it is Spanish, Catalan, Galician or Basque, **English** in any other case. Decimals follow the regional format of Windows.
 
-Los widgets de **Conexión** y **Sistema** funcionan sin nada más. Lo relacionado con Claude depende de lo que tengas instalado:
+To force one, exit the widgets, add the line `lang=en` or `lang=es` to `%APPDATA%\DeskWidgets\settings.ini` and open them again.
 
-| Función | Qué necesita |
+## Requirements
+
+- **Windows 10 or 11** (it includes .NET Framework 4.8, so `csc.exe` is already there — nothing to install).
+- **PowerShell** (the one that comes with Windows).
+
+The **Connection** and **System** widgets work with nothing else. Whatever is related to Claude depends on what you have installed:
+
+| Feature | What it needs |
 |---|---|
-| Tokens y coste de hoy/semana/mes, gráfica de 14 días | [Claude Code](https://claude.com/claude-code) usado en esta máquina. El widget lee sus transcripts locales (`%USERPROFILE%\.claude\projects`); no necesita sesión abierta, API key ni plugins. |
-| Barras de límite de **5 h** y **semanal** | Claude Code con una **suscripción** (Pro/Max) y el plugin **`sub-meter`** de [better-claude](https://github.com/midudev/better-claude). Con API key no hay límites que mostrar. |
-| **Analizar con Claude** | Claude Code con sesión iniciada y el comando `claude` como `claude.exe` en el `PATH` (lo deja así el instalador nativo). |
-| Sesiones de Claude Code en el widget de memoria | Claude Code reciente: el widget lee `%USERPROFILE%\.claude\sessions\<pid>.json` (proyecto, estado `idle`/`busy`). Sin ese fichero la sesión sale como «claude &lt;pid&gt;» y no se puede cerrar. |
-| Apagar/encender extensiones de Chrome | La extensión [Disable All Extensions](https://chromewebstore.google.com/detail/disable-all-extensions/ailfldpmpboolaihojfagmmfbhcgohne) en el perfil principal de Chrome, con un atajo de teclado (ver [Uso](#uso)). |
+| Tokens and cost for today/week/month, 14-day chart | [Claude Code](https://claude.com/claude-code) used on this machine. The widget reads its local transcripts (`%USERPROFILE%\.claude\projects`); it needs no open session, API key or plugins. |
+| **5-hour** and **weekly** limit bars | Claude Code with a **subscription** (Pro/Max) and the **`sub-meter`** plugin from [better-claude](https://github.com/midudev/better-claude). With an API key there are no limits to show. |
+| **Analyze with Claude** | Claude Code signed in, and the `claude` command as `claude.exe` in the `PATH` (the native installer leaves it like that). |
+| Claude Code sessions in the memory widget | A recent Claude Code: the widget reads `%USERPROFILE%\.claude\sessions\<pid>.json` (project, `idle`/`busy` status). Without that file the session shows as "claude &lt;pid&gt;" and cannot be closed. |
+| Turning Chrome extensions off/on | The [Disable All Extensions](https://chromewebstore.google.com/detail/disable-all-extensions/ailfldpmpboolaihojfagmmfbhcgohne) extension in your main Chrome profile, with a keyboard shortcut (see [Usage](#usage)). |
 
-Sin esas piezas el widget no falla: muestra ceros o «sin datos» en lo que falte.
+Without those pieces the widget does not fail: it shows zeros or "no data" where something is missing.
 
-### Configurar Claude Code (opcional)
+### Set up Claude Code (optional)
 
-1. Instala Claude Code con el instalador nativo e inicia sesión:
+1. Install Claude Code with the native installer and sign in:
    ```powershell
    irm https://claude.ai/install.ps1 | iex
    claude
    ```
-   Comprueba que `where.exe claude` devuelve un `claude.exe`. Si lo instalaste con `npm`, el comando es `claude.cmd` y el botón **Analizar con Claude** no lo encuentra; el resto del widget funciona igual.
-2. Para las barras de 5 h y semanal, dentro de Claude Code:
+   Check that `where.exe claude` returns a `claude.exe`. If you installed it with `npm`, the command is `claude.cmd` and the **Analyze with Claude** button does not find it; the rest of the widget works the same.
+2. For the 5-hour and weekly bars, inside Claude Code:
    ```text
    /plugin marketplace add midudev/better-claude
    /plugin install sub-meter@better-claude
    ```
-   Reinicia Claude Code y envía un mensaje. A partir de esa respuesta el plugin guarda la lectura en `%USERPROFILE%\.claude\plugins\store\sub-meter_*.json`, que es lo que lee el widget.
+   Restart Claude Code and send a message. From that answer on, the plugin saves the reading in `%USERPROFILE%\.claude\plugins\store\sub-meter_*.json`, which is what the widget reads.
 
-Instalar better-claude antes o después de los widgets da igual: el widget comprueba el fichero en cada refresco.
+It does not matter whether you install better-claude before or after the widgets: the widget checks the file on every refresh.
 
-## Instalación en otra máquina
+## Install
 
-1. Descarga el `.zip` de la [última versión](https://github.com/agenciaRSE/deskwidgets/releases/latest) y descomprímelo, o clona el repo:
+1. Download the `.zip` of the [latest release](https://github.com/agenciaRSE/deskwidgets/releases/latest) and unzip it, or clone the repo:
    ```powershell
    git clone https://github.com/agenciaRSE/deskwidgets.git
    cd deskwidgets
    ```
-2. Ejecuta el instalador por usuario (no requiere administrador):
+2. Run the per-user installer (no administrator rights needed):
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\install.ps1
    ```
-   Compila `DeskWidgets.dll`, lo copia a `%LOCALAPPDATA%\Programs\DeskWidgets`, crea el acceso directo del menú Inicio, lo activa al iniciar Windows y lo abre.
+   It compiles `DeskWidgets.dll`, copies it to `%LOCALAPPDATA%\Programs\DeskWidgets`, creates the Start menu and desktop shortcuts, turns on start with Windows and opens it.
 
-Para desinstalar (quita autoarranque, acceso directo y archivos; conserva los ajustes):
+To uninstall (removes autostart, shortcuts and files; keeps the settings):
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Uninstall
 ```
 
-### Probar sin instalar
+### Try it without installing
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\build.ps1                 # compila DeskWidgets.dll
-powershell -Sta -ExecutionPolicy Bypass -File .\DeskWidgets.ps1      # lo ejecuta
+powershell -ExecutionPolicy Bypass -File .\build.ps1                 # compiles DeskWidgets.dll
+powershell -Sta -ExecutionPolicy Bypass -File .\DeskWidgets.ps1      # runs it
 ```
 
 ## Smart App Control
 
-Smart App Control (Windows 11) bloquea los ejecutables sin firmar, **aunque los hayas compilado tú**. Por eso la app no es un `.exe`: se compila como `DeskWidgets.dll` y la abre `DeskWidgets.ps1`, que carga el ensamblado en memoria dentro de `powershell.exe` (firmado por Microsoft).
+Smart App Control (Windows 11) blocks unsigned executables, **even if you compiled them yourself**. That is why the app is not an `.exe`: it is compiled as `DeskWidgets.dll` and opened by `DeskWidgets.ps1`, which loads the assembly in memory inside `powershell.exe` (signed by Microsoft).
 
-- No hay que desactivar Smart App Control (en Windows 11 es irreversible).
-- No es una vía aprobada por SAC. Si una actualización de Windows cerrara este hueco, la alternativa limpia es firmar el binario con un certificado de confianza pública (p. ej. Azure Artifact Signing) y arrancarlo como `.exe`.
+- There is no need to turn off Smart App Control (on Windows 11 that cannot be undone).
+- It is not a route approved by SAC. If a Windows update closed this gap, the clean alternative is to sign the binary with a publicly trusted certificate (e.g. Azure Artifact Signing) and start it as an `.exe`.
 
-## Uso
+## Usage
 
-- Arrastra un widget para moverlo. La posición se guarda en `%APPDATA%\DeskWidgets\settings.ini`.
-- La chincheta de la esquina superior derecha fija ese widget por encima de cualquier ventana, para seguirlo mientras trabajas; otro clic lo devuelve al escritorio. Se recuerda por widget.
-  - Si Windows u otra app deja un widget fijado por detrás de ventanas normales, vuelve solo al frente sin quitarte el foco. Lo comprueba al cambiar de ventana, cuando algo cambia su orden y cada segundo. Si algo lo baja una y otra vez, pasa a intentarlo cada 30 s. No compite con otras ventanas que también estén «siempre encima».
-  - Cada caso queda en `%APPDATA%\DeskWidgets\pin.log` (máx. unos 2 × 256 KB): qué falló, qué lo tapaba, la app activa y la anterior, el último cambio de orden y el último evento del sistema (suspensión, bloqueo, pantallas, Explorer). Al soltar la chincheta también se anota qué tapaba el widget. Windows no dice qué proceso cambió el orden, solo si vino de fuera. Guarda nombres de procesos y clases de ventana, nunca títulos.
-- Clic derecho en un widget, o en el icono de la bandeja, para mostrar u ocultar cada widget, fijarlos todos encima, iniciar con Windows o salir.
-- **Cerrar apps pesadas** (widget de sistema): la sección «Apps que más consumen» lista las apps con ventana que más RAM/CPU gastan, con un botón **Cerrar** que pide confirmación y cierra todas sus instancias de tu sesión.
-- **Widget de memoria**: cada fila tiene su botón y todos piden confirmación.
-  - **Sesión de Claude Code**: cierra Claude y sus procesos (MCP, shells). Solo se puede si está inactiva; si está trabajando o esperando tu respuesta sale «en uso». Al cerrarla copia al portapapeles `cd "<proyecto>"; claude --resume <id>` para seguir la conversación. Las inactivas desde hace 30 min o más salen en ámbar.
-  - **Navegador de pruebas**: el Chrome que abre `agent-browser`, con la web que tenía abierta.
-  - **MCP huérfanos**: servidores MCP (`node`) cuyo proceso padre ya no existe. Los que tiene abiertos una app viva (Warp, VS Code, Raycast…) no salen aquí.
-  - **Pestañas de Chrome**: al pulsar en la fila de Chrome se despliega un proceso por fila, con la pestaña, app, marco o extensión que lleva dentro («+N» si comparte proceso con más), su memoria y un botón **Cerrar**. La lista se desplaza con la rueda del ratón. Windows no sabe qué pestaña va en cada proceso; Chrome sí, en su administrador de tareas (`Shift+Esc`): si no está abierto, el widget lo abre un momento, lo lee y lo vuelve a cerrar. «Actualizar» lo vuelve a leer. Cerrar equivale a «Finalizar proceso» de ese administrador: la pestaña sigue abierta con el aviso «¡Vaya!» y vuelve a cargarse al recargarla.
-  - **Cerrar una app** pide a sus ventanas que se cierren (Chrome guarda las pestañas) y termina lo que quede. Si es el terminal donde corren sesiones de Claude Code, el aviso lo dice.
-  - **Pausar kDrive** lo cierra (libera su RAM) y lo vuelve a abrir solo a la hora indicada. La hora se guarda en `settings.ini`: si los widgets se reinician, la pausa sigue; si los cierras con «Salir», kDrive se reabre antes. Si lo abres tú antes, la pausa se olvida.
-  - **Extensiones**: muestra cuántas extensiones hay activas en el perfil principal y cuánta RAM gastan sus procesos. La primera vez sale «Configurar»: en `chrome://extensions/shortcuts`, en «Disable All Extensions» › «Activar la extensión», pon `Ctrl+Shift+8` (el ámbito «En Chrome» vale: Chrome no permite «Global» para esta acción). Después, el botón trae un momento al frente una ventana de tu Chrome y pulsa el atajo. Comprueba en el almacenamiento de la extensión que ha cambiado, y si no, prueba con otra ventana (por si era de un perfil sin la extensión). Luego te devuelve a la app en la que estabas. La extensión apaga todas las que no estén en su lista blanca, o vuelve a encenderlas.
-- **Liberar memoria…** (botón del widget de memoria o menú de la bandeja): panel con un escaneo nuevo en dos bloques.
-  - **Recomendado · sin riesgo**, ya marcado: MCP huérfanos, navegadores de pruebas y sesiones de Claude Code inactivas desde hace 30 min o más.
-  - **Más opciones**, sin marcar, de menos a más intrusivo: sesiones recientes, pausar kDrive 1 h, apagar las extensiones de Chrome y cerrar apps. No ofrece el terminal donde corren sesiones de Claude Code.
-  - El botón muestra lo que vas a liberar. Al terminar enseña la RAM antes y después, copia los comandos para reanudar las sesiones cerradas y dice a qué hora vuelve kDrive.
-- **Aviso de memoria**: si la RAM se queda al 85 % o más durante 30 s, sale un globo en la bandeja con lo que más ocupa y lo que se puede liberar sin riesgo. Al pulsarlo se abre el panel. No se repite hasta que la RAM baje del 80 %, y como mucho uno cada 20 min. Se desactiva en el menú: «Avisar si la memoria pasa del 85 %».
-- **Analizar con Claude** (widget de sistema o menú): envía a Claude el estado del PC, los procesos que más gastan y la red con los dispositivos de la LAN, y devuelve un diagnóstico con acciones (cerrar procesos, bloquear un dispositivo en el router). Usa tu suscripción vía Claude Code en modo headless (`claude -p`), sin API key.
+- Drag a widget to move it. The position is saved in `%APPDATA%\DeskWidgets\settings.ini`.
+- The pin in the top-right corner keeps that widget above every window, so you can watch it while you work; another click sends it back to the desktop. It is remembered per widget.
+  - If Windows or another app leaves a pinned widget behind normal windows, it comes back to the front by itself without taking your focus. It checks when you switch windows, when something changes its order and every second. If something keeps pushing it down, it tries only every 30 s. It does not compete with other windows that are also "always on top".
+  - Each case is recorded in `%APPDATA%\DeskWidgets\pin.log` (about 2 × 256 KB at most): what failed, what was covering it, the active app and the previous one, the last change of order and the last system event (sleep, lock, displays, Explorer). Unpinning also records what was covering the widget. Windows does not say which process changed the order, only whether it came from outside. It stores process names and window classes, never titles.
+- Right-click a widget, or the tray icon, to show or hide each widget, pin them all on top, start with Windows or exit.
+- **Closing heavy apps** (system widget): the "Heaviest apps" section lists the apps with a window that use the most RAM/CPU, with a **Close** button that asks for confirmation and closes all their instances in your session.
+- **Memory widget**: each row has its button and all of them ask for confirmation.
+  - **Claude Code session**: closes Claude and its processes (MCPs, shells). Only possible when it is idle; while it is working or waiting for your answer it shows "in use". Closing it copies `cd "<project>"; claude --resume <id>` to the clipboard so you can continue the conversation. Those idle for 30 min or more show in amber.
+  - **Test browser**: the Chrome that `agent-browser` opens, with the site it had open.
+  - **Orphaned MCPs**: MCP servers (`node`) whose parent process no longer exists. Those opened by a live app (Warp, VS Code, Raycast…) are not listed here.
+  - **Chrome tabs**: clicking the Chrome row expands one row per process, with the tab, app, frame or extension it runs ("+N" if it shares the process with others), its memory and a **Close** button. The list scrolls with the mouse wheel. Windows does not know which tab runs in each process; Chrome does, in its task manager (`Shift+Esc`): if it is not open, the widget opens it for a moment, reads it and closes it again. "Refresh" reads it again. Closing is the same as "End process" in that task manager: the tab stays open with the "Aw, Snap!" page and loads again when you reload it.
+  - **Closing an app** asks its windows to close (Chrome saves the tabs) and ends whatever is left. If it is the terminal where Claude Code sessions run, the warning says so.
+  - **Pausing kDrive** closes it (freeing its RAM) and reopens it by itself at the time shown. The time is saved in `settings.ini`: if the widgets restart, the pause goes on; if you close them with "Exit", kDrive reopens first. If you open it yourself earlier, the pause is forgotten.
+  - **Extensions**: shows how many extensions are on in the main profile and how much RAM their processes use. The first time it says "Set up": in `chrome://extensions/shortcuts`, under "Disable All Extensions" › "Activate the extension", set `Ctrl+Shift+8` (the "In Chrome" scope is fine: Chrome does not allow "Global" for this action). After that, the button brings a window of your Chrome to the front for a moment and presses the shortcut. It checks in the extension's storage that the state changed and, if not, tries another window (in case it belonged to a profile without the extension). Then it takes you back to the app you were in. The extension turns off everything that is not on its allowlist, or turns it back on.
+- **Free up memory…** (button in the memory widget or tray menu): a panel with a fresh scan in two blocks.
+  - **Recommended · safe**, already ticked: orphaned MCPs, test browsers and Claude Code sessions idle for 30 min or more.
+  - **More options**, not ticked, from least to most disruptive: recent sessions, pausing kDrive for 1 h, turning off Chrome extensions and closing apps. It does not offer the terminal where Claude Code sessions run.
+  - The button shows how much you are about to free. When it finishes it shows the RAM before and after, copies the commands to resume the closed sessions and says when kDrive is back.
+- **Memory alert**: if RAM stays at 85% or more for 30 s, a tray balloon shows what uses the most and what can be freed safely. Clicking it opens the panel. It does not repeat until RAM drops below 80%, and at most once every 20 min. Turn it off in the menu: "Alert when memory goes over 85%".
+- **Analyze with Claude** (system widget or menu): sends Claude the state of the PC, the processes that use the most and the network with the devices on the LAN, and returns a diagnosis with actions (close processes, block a device on the router), in the language of the widgets. It uses your subscription through Claude Code in headless mode (`claude -p`), with no API key.
 
-## Cómo funciona
+## How it works
 
-Todo se lee con APIs nativas, sin lanzar `netsh`, `typeperf` ni WMI:
+Everything is read with native APIs, without launching `netsh`, `typeperf` or WMI:
 
-| Dato | Fuente |
+| Data | Source |
 |---|---|
 | Wi-Fi | `wlanapi.dll` (`WlanQueryInterface`) |
-| Tráfico | diferencias de `NetworkInterface.GetIPStatistics()` |
-| Dispositivos | barrido de ping del /24 cada 3 min y después la tabla ARP (`GetIpNetTable`) |
-| CPU, GPU, disco | PDH con rutas de contador en inglés (`PdhAddEnglishCounter`), así funciona también en Windows en español |
-| RAM, tiempo encendido | `GlobalMemoryStatusEx`, `GetTickCount64` |
-| Consumo de Claude | transcripts `~/.claude/projects/**/*.jsonl`, leídos de forma incremental (solo los bytes nuevos de cada fichero) |
-| Límites 5 h / semanal | plugin `sub-meter` de better-claude (`~/.claude/plugins/store/sub-meter_*.json`: `percentUsed` + `resetsAt`) |
-| Procesos y memoria (widget de memoria) | `NtQuerySystemInformation(SystemProcessInformation)`: todos los procesos con padre, fecha de creación y **conjunto de trabajo privado** (la columna «Memoria» del Administrador de tareas) en una sola llamada. Cada 3 s, ~6 ms |
-| Línea de comandos | `NtQueryInformationProcess` (clase 60), solo de chrome, claude, node y kDrive, en caché por PID + fecha de creación |
-| Pestañas de cada proceso de Chrome | UI Automation sobre el administrador de tareas de Chrome (pestaña «Pestañas y extensiones»): cada fila da la tarea y el PID; las filas sin PID son del proceso de arriba |
-| Estado de las extensiones | `Secure Preferences` (activas), `Preferences` (atajo) y el log LevelDB de `chrome.storage.sync` de la extensión (`isDisablingOtherExts`) |
+| Traffic | differences of `NetworkInterface.GetIPStatistics()` |
+| Devices | ping sweep of the /24 every 3 min, then the ARP table (`GetIpNetTable`) |
+| CPU, GPU, disk | PDH with counter paths in English (`PdhAddEnglishCounter`), so it works on Windows in any language |
+| RAM, uptime | `GlobalMemoryStatusEx`, `GetTickCount64` |
+| Claude usage | `~/.claude/projects/**/*.jsonl` transcripts, read incrementally (only the new bytes of each file) |
+| 5-hour / weekly limits | `sub-meter` plugin from better-claude (`~/.claude/plugins/store/sub-meter_*.json`: `percentUsed` + `resetsAt`) |
+| Processes and memory (memory widget) | `NtQuerySystemInformation(SystemProcessInformation)`: every process with its parent, creation date and **private working set** (the "Memory" column of Task Manager) in a single call. Every 3 s, ~6 ms |
+| Command line | `NtQueryInformationProcess` (class 60), only for chrome, claude and node, cached by PID + creation date |
+| Tabs of each Chrome process | UI Automation on Chrome's task manager ("Tabs & extensions" tab): each row gives the task and the PID; rows without a PID belong to the process above. Recognizes Chrome in English, Spanish and Catalan |
+| State of the extensions | `Secure Preferences` (enabled ones), `Preferences` (shortcut) and the LevelDB log of the extension's `chrome.storage.sync` (`isDisablingOtherExts`) |
 
-El coste del widget de Claude es **equivalente a precios de la API** (entrada/salida/caché por familia de modelo), no lo que pagas con la suscripción; sirve para ver el valor real del uso.
+The cost in the Claude widget is the **equivalent at API prices** (input/output/cache per model family), not what you pay with the subscription; it shows the real value of your usage.
 
-## Límites
+## Limits
 
-- Sin temperaturas: Windows solo las expone a procesos con permisos de administrador o a drivers del fabricante.
-- En modo escritorio, Win+D oculta los widgets como cualquier otra ventana.
-- El escaneo de dispositivos solo cubre el /24 de tu IP; los que no responden a ARP no aparecen.
-- No hay ancho de banda por proceso (requiere ETW): «Apps que más consumen» ordena por RAM/CPU.
-- El widget de memoria no «limpia» la RAM vaciando working sets ni la lista standby: es cosmético (Windows la vuelve a llenar) y lo segundo exige administrador. Libera memoria cerrando cosas.
-- Chrome no dice desde fuera qué pestaña va en cada proceso (la línea de comandos no lleva la URL, `chrome.processes` solo existe en Dev/Canary y el puerto de depuración está bloqueado en el perfil normal): se lee de su administrador de tareas, que necesita la columna «ID de proceso» (viene activada). Una actualización de Chrome que cambie esa ventana puede romper la lectura; entonces sale el motivo y «Reintentar». Tampoco deja desactivar extensiones desde fuera: por eso se usa Disable All Extensions. Solo actúa sobre el perfil principal (`Default`).
-- Cerrar un proceso lo mata; para cerrar una sesión de Claude Code eso no pierde nada (el historial ya está guardado), pero sí lo que una app no haya guardado si no responde al cierre normal.
-- Las barras de 5 h y semanal solo se refrescan mientras Claude Code está en ejecución (es quien actualiza el fichero de `sub-meter`).
-- Si un cuelgue deja ese fichero lleno de bytes nulos, sub-meter ya no lo reescribe. El widget lo detecta, lo mueve a `%TEMP%\sub-meter_*.corrupt.json` y muestra «regenerando…» hasta que sub-meter crea uno nuevo (segundos, con Claude Code abierto).
+- No temperatures: Windows only exposes them to processes with administrator rights or to the manufacturer's drivers.
+- In desktop mode, Win+D hides the widgets like any other window.
+- The device scan only covers the /24 of your IP; those that do not answer ARP do not show up.
+- There is no bandwidth per process (it requires ETW): "Heaviest apps" sorts by RAM/CPU.
+- The memory widget does not "clean" RAM by emptying working sets or the standby list: that is cosmetic (Windows fills it again) and the latter requires administrator rights. It frees memory by closing things.
+- Chrome does not tell from the outside which tab runs in each process (the command line has no URL, `chrome.processes` only exists in Dev/Canary and the debugging port is blocked on the normal profile): it is read from its task manager, which needs the "Process ID" column (on by default). A Chrome update that changes that window can break the reading; then the reason and "Retry" are shown. It does not let you turn off extensions from the outside either: that is why Disable All Extensions is used. It only acts on the main profile (the one you used last).
+- Closing a process kills it; for a Claude Code session nothing is lost (the history is already saved), but anything an app has not saved is, if it does not respond to a normal close.
+- The 5-hour and weekly bars only refresh while Claude Code is running (it is what updates the `sub-meter` file).
+- If a crash leaves that file full of null bytes, sub-meter no longer rewrites it. The widget detects it, moves it to `%TEMP%\sub-meter_*.corrupt.json` and shows "rebuilding…" until sub-meter creates a new one (seconds, with Claude Code open).
 
-## Estructura
+## Structure
 
 ```
-build.ps1          Compila src\*.cs → DeskWidgets.dll (csc.exe de .NET Framework 4.8)
-DeskWidgets.ps1    Lanzador: carga el .dll en memoria dentro de powershell.exe
-install.ps1        Instala/desinstala por usuario (-Uninstall)
-src\Widget.cs      Base: ventana sin borde, DPI-aware, helpers de dibujo, botones/zonas
-src\PinGuard.cs    Vigila los widgets fijados: detecta si quedan detrás y registra el contexto
-src\NetWidget.cs   Widget de conexión
-src\PcWidget.cs    Widget de sistema (+ cerrar apps, + botón de análisis)
-src\ClaudeWidget.cs Widget de consumo de Claude
-src\MemWidget.cs   Widget de memoria (+ pausa de kDrive, + extensiones de Chrome)
-src\ChromeTabs.cs  Lee el administrador de tareas de Chrome (pestañas de cada proceso)
-src\MemScan.cs     Lista de procesos, agrupación por app/sesión y cierre de grupos
-src\FreePanel.cs   Panel «Liberar memoria» (sugerencias, progreso, resultado)
-src\Advisor.cs     Análisis con Claude (prompt, esquema JSON, cierre de procesos)
-src\Native.cs      P/Invoke (WlanAPI, PDH, ARP, memoria, DWM)
-src\Program.cs     Arranque, bandeja, menú, un único proceso
-docs\widgets.png   Captura del README
+build.ps1           Compiles src\*.cs → DeskWidgets.dll (csc.exe from .NET Framework 4.8)
+DeskWidgets.ps1     Launcher: loads the .dll in memory inside powershell.exe
+install.ps1         Installs/uninstalls per user (-Uninstall)
+src\Lang.cs         Language: L.T("English", "Español"), percentages and times
+src\Widget.cs       Base: borderless window, DPI-aware, drawing helpers, buttons/zones
+src\PinGuard.cs     Watches pinned widgets: detects when they fall behind and logs the context
+src\NetWidget.cs    Connection widget
+src\PcWidget.cs     System widget (+ closing apps, + analysis button)
+src\ClaudeWidget.cs Claude usage widget
+src\MemWidget.cs    Memory widget (+ kDrive pause, + Chrome extensions)
+src\ChromeTabs.cs   Reads Chrome's task manager (tabs of each process)
+src\MemScan.cs      Process list, grouping by app/session and closing groups
+src\FreePanel.cs    "Free up memory" panel (suggestions, progress, result)
+src\Advisor.cs      Analysis with Claude (prompt, JSON schema, closing processes)
+src\Native.cs       P/Invoke (WlanAPI, PDH, ARP, memory, DWM)
+src\Program.cs      Startup, tray, menu, single process
+docs\widgets*.png   README screenshots (English and Spanish)
 ```
 
-## Licencia
+## License
 
-[MIT](LICENSE). El plugin `sub-meter` es de [better-claude](https://github.com/midudev/better-claude) (MIT, midudev) y no se incluye aquí.
+[MIT](LICENSE). The `sub-meter` plugin belongs to [better-claude](https://github.com/midudev/better-claude) (MIT, midudev) and is not included here.

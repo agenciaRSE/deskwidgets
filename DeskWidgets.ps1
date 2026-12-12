@@ -2,7 +2,7 @@
 # but loading the assembly from bytes runs it without the file ever being executed as an image.
 # Usage: conhost --headless powershell -NoProfile -Sta -WindowStyle Hidden -ExecutionPolicy Bypass -File DeskWidgets.ps1
 # Launched plainly it is a small supervisor: it runs the widgets in a child process (-Child) and starts them
-# again if that process dies without the user choosing "Salir", logging how it ended.
+# again if that process dies without the user choosing "Exit", logging how it ended.
 param([switch]$Child)
 $log = Join-Path $env:APPDATA 'DeskWidgets\error.log'
 function Write-Log($text) {

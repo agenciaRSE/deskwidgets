@@ -60,12 +60,12 @@ sealed class SuggestionList : Control
         var rec = Items.Where(i => i.Recommended).ToList();
         var more = Items.Where(i => !i.Recommended).ToList();
 
-        y = Section(g, "RECOMENDADO · SIN RIESGO", y, w);
-        if (rec.Count == 0) { Draw(g, "Ahora no hay nada que cerrar sin riesgo. Mira las demás opciones.", fText, Theme.Dim, Pad, y + 4); y += RowH + 8; }
+        y = Section(g, L.T("RECOMMENDED · SAFE", "RECOMENDADO · SIN RIESGO"), y, w);
+        if (rec.Count == 0) { Draw(g, L.T("There is nothing safe to close right now. See the other options.", "Ahora no hay nada que cerrar sin riesgo. Mira las demás opciones."), fText, Theme.Dim, Pad, y + 4); y += RowH + 8; }
         foreach (var s in rec) { Row(g, s, y, w); y += RowH + 8; }
         if (more.Count > 0)
         {
-            y = Section(g, "MÁS OPCIONES · REVÍSALAS ANTES", y, w);
+            y = Section(g, L.T("MORE OPTIONS · CHECK THEM FIRST", "MÁS OPCIONES · REVÍSALAS ANTES"), y, w);
             foreach (var s in more) { Row(g, s, y, w); y += RowH + 8; }
         }
     }
@@ -164,7 +164,7 @@ sealed class FreePanel : Form
     public FreePanel(Action onDone)
     {
         done = onDone;
-        Text = "DeskWidgets · Liberar memoria";
+        Text = L.T("DeskWidgets · Free up memory", "DeskWidgets · Liberar memoria");
         BackColor = Theme.Bg;
         ForeColor = Theme.Text;
         Font = new Font("Segoe UI", 10f);
@@ -182,12 +182,12 @@ sealed class FreePanel : Form
         top.Controls.Add(status);
 
         var bottom = new Panel { Dock = DockStyle.Bottom, Height = D(64), Padding = new Padding(D(20), D(12), D(20), D(14)) };
-        go = FlatButton("Liberar", true);
+        go = FlatButton(L.T("Free up", "Liberar"), true);
         go.Dock = DockStyle.Right;
         go.Width = D(220);
         go.Click += (s, e) => { if (finished) Close(); else Free(); };
         go.EnabledChanged += (s, e) => go.BackColor = go.Enabled ? Theme.Blue : Theme.Track;
-        again = FlatButton("Volver a revisar", false);
+        again = FlatButton(L.T("Check again", "Volver a revisar"), false);
         again.Dock = DockStyle.Left;
         again.Width = D(150);
         again.Visible = false;
@@ -222,11 +222,11 @@ sealed class FreePanel : Form
         if (running) return;
         finished = false;
         again.Visible = false;
-        status.Text = "Revisando qué se puede liberar…";
+        status.Text = L.T("Checking what can be freed…", "Revisando qué se puede liberar…");
         status.ForeColor = Theme.Text;
         summary.Text = "";
         go.Enabled = false;
-        go.Text = "Liberar";
+        go.Text = L.T("Free up", "Liberar");
         list.Locked = true;
         ThreadPool.QueueUserWorkItem(_ =>
         {
@@ -240,13 +240,13 @@ sealed class FreePanel : Form
     {
         list.Items.Clear();
         list.Locked = false;
-        if (s == null) { status.Text = "No se pudo leer la lista de procesos"; status.ForeColor = Theme.Red; again.Visible = true; return; }
+        if (s == null) { status.Text = L.T("Could not read the process list", "No se pudo leer la lista de procesos"); status.ForeColor = Theme.Red; again.Visible = true; return; }
         ramBefore = s.RamUsed; ramTotal = s.RamTotal;
         list.Items.AddRange(Build(s));
         list.Relayout();
-        status.Text = "Liberar memoria";
+        status.Text = L.T("Free up memory", "Liberar memoria");
         double frac = s.RamTotal > 0 ? (double)s.RamUsed / s.RamTotal : 0;
-        summary.Text = "RAM en uso " + (frac * 100).ToString("0") + " % · " + Gb(s.RamUsed) + " de " + Gb(s.RamTotal) + " GB. Marca lo que quieras cerrar.";
+        summary.Text = L.T("RAM in use: ", "RAM en uso ") + L.Pct(frac * 100) + " · " + Gb(s.RamUsed) + L.T(" of ", " de ") + Gb(s.RamTotal) + L.T(" GB. Tick what you want to close.", " GB. Marca lo que quieras cerrar.");
         UpdateTotal();
     }
 
@@ -258,12 +258,12 @@ sealed class FreePanel : Form
         if (s.Orphans != null)
         {
             var g = s.Orphans;
-            l.Add(new Suggestion { Title = "MCP huérfanos", Detail = g.Procs.Count(p => p.Name == "node") + " servidores sin su sesión de Claude: nadie los usa", Mem = g.Mem, Recommended = true, Execute = () => Close(g, false) });
+            l.Add(new Suggestion { Title = L.T("Orphaned MCPs", "MCP huérfanos"), Detail = g.Procs.Count(p => p.Name == "node") + L.T(" servers without their Claude session: nothing uses them", " servidores sin su sesión de Claude: nadie los usa"), Mem = g.Mem, Recommended = true, Execute = () => Close(g, false) });
         }
         foreach (var b in s.Browsers)
         {
             var g = b;
-            l.Add(new Suggestion { Title = g.Title, Detail = g.Detail + " · agent-browser lo reabre si hace falta", Mem = g.Mem, Recommended = true, Execute = () => Close(g, false) });
+            l.Add(new Suggestion { Title = g.Title, Detail = g.Detail + L.T(" · agent-browser reopens it if needed", " · agent-browser lo reabre si hace falta"), Mem = g.Mem, Recommended = true, Execute = () => Close(g, false) });
         }
         foreach (var ss in s.Sessions.Where(x => x.CanClose))
         {
@@ -271,8 +271,8 @@ sealed class FreePanel : Form
             var idle = g.StatusSince == DateTime.MinValue ? TimeSpan.Zero : DateTime.Now - g.StatusSince;
             l.Add(new Suggestion
             {
-                Title = "Sesión de Claude Code · " + g.Title,
-                Detail = MemWidget.Ago(g.StatusSince) + " · podrás reanudarla (se copia el comando)",
+                Title = L.T("Claude Code session · ", "Sesión de Claude Code · ") + g.Title,
+                Detail = MemWidget.Ago(g.StatusSince) + L.T(" · you can resume it (the command is copied)", " · podrás reanudarla (se copia el comando)"),
                 Mem = g.Mem,
                 Recommended = idle.TotalMinutes >= 30,
                 Resume = MemWidget.ResumeCommand(g),
@@ -284,8 +284,8 @@ sealed class FreePanel : Form
             var g = s.KDrive; string exe = s.KDriveExe;
             l.Add(new Suggestion
             {
-                Title = "Pausar kDrive 1 h",
-                Detail = "Se reabre solo a las " + DateTime.Now.AddHours(1).ToString("HH:mm") + " y sincroniza lo pendiente",
+                Title = L.T("Pause kDrive for 1 h", "Pausar kDrive 1 h"),
+                Detail = L.T("Reopens by itself at ", "Se reabre solo a las ") + L.Time(DateTime.Now.AddHours(1)) + L.T(" and syncs what is pending", " y sincroniza lo pendiente"),
                 Mem = g.Mem,
                 Execute = () => { KDrivePause.Start(exe, 60); return Close(g, true); },
             });
@@ -294,8 +294,8 @@ sealed class FreePanel : Form
         if (ChromeExt.Installed && ChromeExt.Shortcut != null && ChromeExt.Disabling == false && s.ChromeRunning && s.ChromeExtMem > 0)
             l.Add(new Suggestion
             {
-                Title = "Apagar las extensiones de Chrome",
-                Detail = ChromeExt.Enabled + " activas · vuelven a encenderse desde el widget",
+                Title = L.T("Turn off Chrome extensions", "Apagar las extensiones de Chrome"),
+                Detail = ChromeExt.Enabled + L.T(" on · turn them back on from the widget", " activas · vuelven a encenderse desde el widget"),
                 Mem = s.ChromeExtMem,
                 Execute = () => ChromeExt.Toggle(chromePids),
             });
@@ -306,8 +306,8 @@ sealed class FreePanel : Form
             if (s.Sessions.Any(x => x.Procs.Count > 0 && Under(x.Procs[0], g))) continue;
             l.Add(new Suggestion
             {
-                Title = "Cerrar " + g.Title,
-                Detail = g.Title == "Chrome" ? "Guarda las pestañas: al abrirlo podrás restaurarlas" : "Pide guardar si hay cambios sin guardar",
+                Title = L.T("Close ", "Cerrar ") + g.Title,
+                Detail = g.Title == "Chrome" ? L.T("Saves the tabs: you can restore them when you open it again", "Guarda las pestañas: al abrirlo podrás restaurarlas") : L.T("Asks you to save any unsaved changes", "Pide guardar si hay cambios sin guardar"),
                 Mem = g.Mem,
                 Execute = () => Close(g, true),
             });
@@ -332,7 +332,7 @@ sealed class FreePanel : Form
     {
         var sel = list.Items.Where(i => i.Checked).ToList();
         go.Enabled = sel.Count > 0;
-        go.Text = sel.Count == 0 ? "Marca algo para liberar" : "Liberar ≈ " + MemWidget.Fmt(sel.Sum(i => i.Mem));
+        go.Text = sel.Count == 0 ? L.T("Tick something to free up", "Marca algo para liberar") : L.T("Free up ≈ ", "Liberar ≈ ") + MemWidget.Fmt(sel.Sum(i => i.Mem));
     }
 
     void Free()
@@ -342,8 +342,8 @@ sealed class FreePanel : Form
         running = true;
         list.Locked = true;
         go.Enabled = false;
-        go.Text = "Liberando…";
-        status.Text = "Liberando memoria…";
+        go.Text = L.T("Freeing…", "Liberando…");
+        status.Text = L.T("Freeing up memory…", "Liberando memoria…");
         var resumes = sel.Where(i => i.Resume != null).Select(i => i.Resume).ToList();
         if (resumes.Count > 0) try { Clipboard.SetText(string.Join("\r\n", resumes)); } catch { }
 
@@ -379,16 +379,16 @@ sealed class FreePanel : Form
         finished = true;
         int ok = sel.Count(i => i.State == 2), failed = sel.Count(i => i.State == 3);
         long freed = ramBefore > after ? (long)(ramBefore - after) : 0;
-        status.Text = freed > 0 ? "Liberados " + MemWidget.Fmt(freed) : "Hecho";
+        status.Text = freed > 0 ? L.T("Freed ", "Liberados ") + MemWidget.Fmt(freed) : L.T("Done", "Hecho");
         status.ForeColor = failed > 0 ? Theme.Amber : Theme.Green;
         var parts = new List<string>();
-        if (ramTotal > 0) parts.Add("RAM " + (100.0 * ramBefore / ramTotal).ToString("0") + " % → " + (100.0 * after / ramTotal).ToString("0") + " %");
-        if (failed > 0) parts.Add(failed + " no se pudieron cerrar");
-        if (resumes > 0) parts.Add(resumes == 1 ? "comando para reanudar la sesión copiado" : "comandos para reanudar las " + resumes + " sesiones copiados");
-        if (KDrivePause.Paused) parts.Add("kDrive vuelve a las " + KDrivePause.ResumeAt.ToString("HH:mm"));
+        if (ramTotal > 0) parts.Add("RAM " + L.Pct(100.0 * ramBefore / ramTotal) + " → " + L.Pct(100.0 * after / ramTotal));
+        if (failed > 0) parts.Add(failed + L.T(" could not be closed", " no se pudieron cerrar"));
+        if (resumes > 0) parts.Add(resumes == 1 ? L.T("command to resume the session copied", "comando para reanudar la sesión copiado") : L.T("commands to resume the " + resumes + " sessions copied", "comandos para reanudar las " + resumes + " sesiones copiados"));
+        if (KDrivePause.Paused) parts.Add(L.T("kDrive is back at ", "kDrive vuelve a las ") + L.Time(KDrivePause.ResumeAt));
         summary.Text = string.Join(" · ", parts) + ".";
         go.Enabled = true;
-        go.Text = "Cerrar";
+        go.Text = L.T("Close", "Cerrar");
         again.Visible = true;
         if (done != null) done();
     }

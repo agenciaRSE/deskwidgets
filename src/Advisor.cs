@@ -24,10 +24,12 @@ static class Claude
         + "\"title\":{\"type\":\"string\"},\"detail\":{\"type\":\"string\"},"
         + "\"process\":{\"type\":\"string\"},\"ip\":{\"type\":\"string\"},\"mac\":{\"type\":\"string\"}}}}}}";
 
-    const string SystemPrompt =
+    // Written in Spanish; only the language of the answer changes.
+    static string SystemPrompt { get { return
         "Eres un técnico experto en rendimiento de Windows y redes domésticas. Recibes por stdin un JSON con el estado " +
         "actual de un PC (CPU, RAM, GPU, disco, procesos agrupados por nombre) y de su conexión (Wi-Fi, latencia, pérdida, " +
-        "tráfico, dispositivos de la red local con IP, MAC y nombre). Responde siempre en español, claro y sin jerga.\n" +
+        "tráfico, dispositivos de la red local con IP, MAC y nombre). " +
+        L.T("Responde siempre en inglés (summary, title y detail), claro y sin jerga.\n", "Responde siempre en español, claro y sin jerga.\n") +
         "Reglas:\n" +
         "- summary: 2-4 frases con el diagnóstico y la causa más probable de lo que va lento.\n" +
         "- actions: como máximo 6, de mayor a menor impacto. Solo acciones justificadas por los datos.\n" +
@@ -37,7 +39,7 @@ static class Claude
         "- remove_device: solo dispositivos de la lista que parezcan desconocidos o sospechosos, o que puedan saturar la red; " +
         "rellena 'ip' y 'mac' exactos y explica por qué (fabricante probable por el OUI de la MAC). El router y este PC no.\n" +
         "- info: cualquier otra recomendación (canal o banda Wi-Fi, cobertura, disco lleno, reiniciar, etc.).\n" +
-        "- Deja en blanco los campos que no apliquen. Si todo va bien, status ok y pocas acciones.";
+        "- Deja en blanco los campos que no apliquen. Si todo va bien, status ok y pocas acciones."; } }
 
     // Windows command-line quoting rules (CommandLineToArgvW).
     static string Quote(string s)
@@ -60,7 +62,7 @@ static class Claude
     {
         var args = string.Join(" ", new[]
         {
-            "-p", Quote("Analiza el estado del PC y de la red que llega por stdin y dame recomendaciones."),
+            "-p", Quote(L.T("Analyze the state of the PC and the network that arrives on stdin and give me recommendations.", "Analiza el estado del PC y de la red que llega por stdin y dame recomendaciones.")),
             "--system-prompt", Quote(SystemPrompt),
             "--output-format", "json",
             "--json-schema", Quote(Schema),
@@ -89,7 +91,7 @@ static class Claude
         try { p = Process.Start(psi); }
         catch (System.ComponentModel.Win32Exception)
         {
-            throw new Exception("No se encontró Claude Code. Instálalo y ejecuta «claude» una vez para iniciar sesión con tu suscripción.");
+            throw new Exception(L.T("Claude Code was not found. Install it and run “claude” once to sign in with your subscription.", "No se encontró Claude Code. Instálalo y ejecuta «claude» una vez para iniciar sesión con tu suscripción."));
         }
         using (p)
         {
@@ -100,18 +102,18 @@ static class Claude
             if (!p.WaitForExit(180000))
             {
                 try { p.Kill(); } catch { }
-                throw new Exception("Claude no respondió en 3 minutos.");
+                throw new Exception(L.T("Claude did not answer within 3 minutes.", "Claude no respondió en 3 minutos."));
             }
             string output = outTask.Result, error = errTask.Result;
             Dictionary<string, object> res;
             try { res = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(output); }
-            catch { throw new Exception(FirstLine(error != "" ? error : output, "Claude devolvió una respuesta ilegible.")); }
-            if (res == null) throw new Exception(FirstLine(error, "Claude no devolvió nada. ¿Has iniciado sesión? Ejecuta «claude» en una terminal."));
+            catch { throw new Exception(FirstLine(error != "" ? error : output, L.T("Claude returned an unreadable answer.", "Claude devolvió una respuesta ilegible."))); }
+            if (res == null) throw new Exception(FirstLine(error, L.T("Claude returned nothing. Are you signed in? Run “claude” in a terminal.", "Claude no devolvió nada. ¿Has iniciado sesión? Ejecuta «claude» en una terminal.")));
             object isError, structured;
             if (res.TryGetValue("is_error", out isError) && true.Equals(isError))
-                throw new Exception(FirstLine(res.ContainsKey("result") ? res["result"] as string : null, "Claude devolvió un error. ¿Has iniciado sesión? Ejecuta «claude» en una terminal."));
+                throw new Exception(FirstLine(res.ContainsKey("result") ? res["result"] as string : null, L.T("Claude returned an error. Are you signed in? Run “claude” in a terminal.", "Claude devolvió un error. ¿Has iniciado sesión? Ejecuta «claude» en una terminal.")));
             if (!res.TryGetValue("structured_output", out structured) || !(structured is Dictionary<string, object>))
-                throw new Exception("Claude no devolvió el análisis estructurado.");
+                throw new Exception(L.T("Claude did not return the structured analysis.", "Claude no devolvió el análisis estructurado."));
             return (Dictionary<string, object>)structured;
         }
     }
@@ -224,7 +226,7 @@ sealed class AdvisorForm : Form
     {
         this.snapshot = snapshot;
         this.gateway = gateway;
-        Text = "DeskWidgets · Análisis con Claude";
+        Text = L.T("DeskWidgets · Claude analysis", "DeskWidgets · Análisis con Claude");
         BackColor = Theme.Bg;
         ForeColor = Theme.Text;
         Font = new Font("Segoe UI", 10f);
@@ -242,7 +244,7 @@ sealed class AdvisorForm : Form
         top.Controls.Add(status);
 
         var bottom = new Panel { Dock = DockStyle.Bottom, Height = 56, Padding = new Padding(20, 10, 20, 12) };
-        again = FlatButton("Volver a analizar", true);
+        again = FlatButton(L.T("Analyze again", "Volver a analizar"), true);
         again.Dock = DockStyle.Right;
         again.Width = 170;
         again.Click += (s, e) => Run();
@@ -294,10 +296,10 @@ sealed class AdvisorForm : Form
         running = true;
         again.Enabled = false;
         busy.Visible = true;
-        status.Text = "Analizando con Claude…";
+        status.Text = L.T("Analyzing with Claude…", "Analizando con Claude…");
         status.ForeColor = Theme.Text;
         list.Controls.Clear();
-        Summary("Midiendo procesos y enviando el estado del PC y de la red a Claude. Suele tardar entre 20 segundos y 2 minutos; puedes seguir trabajando.");
+        Summary(L.T("Measuring processes and sending the state of the PC and the network to Claude. It usually takes between 20 seconds and 2 minutes; you can keep working.", "Midiendo procesos y enviando el estado del PC y de la red a Claude. Suele tardar entre 20 segundos y 2 minutos; puedes seguir trabajando."));
 
         var data = snapshot();
         Task.Run(() =>
@@ -317,9 +319,9 @@ sealed class AdvisorForm : Form
 
     void ShowError(string msg)
     {
-        status.Text = "No se pudo completar el análisis";
+        status.Text = L.T("The analysis could not be completed", "No se pudo completar el análisis");
         status.ForeColor = Theme.Red;
-        Summary(msg + "\nTus datos no se han modificado. Pulsa «Volver a analizar» para reintentarlo.");
+        Summary(msg + L.T("\nNothing on your PC was changed. Press “Analyze again” to retry.", "\nTus datos no se han modificado. Pulsa «Volver a analizar» para reintentarlo."));
     }
 
     static string Str(Dictionary<string, object> d, string k) { object v; return d.TryGetValue(k, out v) && v != null ? v.ToString() : ""; }
@@ -327,14 +329,14 @@ sealed class AdvisorForm : Form
     void Render(Dictionary<string, object> r)
     {
         string st = Str(r, "status");
-        status.Text = st == "critical" ? "Hay problemas importantes" : st == "warning" ? "Se puede mejorar" : "Todo en orden";
+        status.Text = st == "critical" ? L.T("There are serious problems", "Hay problemas importantes") : st == "warning" ? L.T("Could be better", "Se puede mejorar") : L.T("All good", "Todo en orden");
         status.ForeColor = st == "critical" ? Theme.Red : st == "warning" ? Theme.Amber : Theme.Green;
-        Summary(Str(r, "summary") + "\nAnalizado a las " + DateTime.Now.ToString("HH:mm") + ".");
+        Summary(Str(r, "summary") + L.T("\nAnalyzed at ", "\nAnalizado a las ") + L.Time(DateTime.Now) + ".");
 
         var actions = r.ContainsKey("actions") ? r["actions"] as IEnumerable : null;
         if (actions == null) return;
         foreach (var o in actions.OfType<Dictionary<string, object>>()) list.Controls.Add(Card(o));
-        if (list.Controls.Count == 0) list.Controls.Add(new Label { Text = "Sin recomendaciones.", ForeColor = Theme.Dim, AutoSize = true, Margin = new Padding(4, 8, 4, 4) });
+        if (list.Controls.Count == 0) list.Controls.Add(new Label { Text = L.T("No recommendations.", "Sin recomendaciones."), ForeColor = Theme.Dim, AutoSize = true, Margin = new Padding(4, 8, 4, 4) });
     }
 
     Control Card(Dictionary<string, object> a)
@@ -351,7 +353,7 @@ sealed class AdvisorForm : Form
             Margin = new Padding(0, 0, 0, 10),
         };
         card.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        string tag = kind == "close_process" ? "PROCESO" : kind == "remove_device" ? "DISPOSITIVO" : "CONSEJO";
+        string tag = kind == "close_process" ? L.T("PROCESS", "PROCESO") : kind == "remove_device" ? L.T("DEVICE", "DISPOSITIVO") : L.T("TIP", "CONSEJO");
         card.Controls.Add(new Label { Text = tag, ForeColor = Theme.Dim, Font = new Font("Segoe UI", 8f), AutoSize = true });
         card.Controls.Add(new Label { Text = Str(a, "title"), Font = new Font("Segoe UI Semibold", 11f), ForeColor = Theme.Text, AutoSize = true, MaximumSize = new Size(CardWidth() - 30, 0) });
         card.Controls.Add(new Label { Text = Str(a, "detail"), ForeColor = Theme.Dim, AutoSize = true, MaximumSize = new Size(CardWidth() - 30, 0), Margin = new Padding(3, 4, 3, 8) });
@@ -359,14 +361,14 @@ sealed class AdvisorForm : Form
         var row = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(0) };
         if (kind == "close_process" && Procs.CanClose(proc) && Process.GetProcessesByName(proc).Length > 0)
         {
-            var b = FlatButton("Cerrar " + proc, true);
+            var b = FlatButton(L.T("Close ", "Cerrar ") + proc, true);
             b.Click += (s, e) =>
             {
-                if (MessageBox.Show(this, "Se cerrarán todas las ventanas y procesos de «" + proc + "». Lo que no esté guardado se perderá.\n\n¿Cerrar ahora?",
-                    "Cerrar " + proc, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                if (MessageBox.Show(this, L.T("All windows and processes of “" + proc + "” will be closed. Anything unsaved will be lost.\n\nClose now?", "Se cerrarán todas las ventanas y procesos de «" + proc + "». Lo que no esté guardado se perderá.\n\n¿Cerrar ahora?"),
+                    L.T("Close ", "Cerrar ") + proc, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
                 int n = Procs.Close(proc);
                 b.Enabled = false;
-                b.Text = n > 0 ? "Cerrado (" + n + ")" : "No se pudo cerrar";
+                b.Text = n > 0 ? L.T("Closed (", "Cerrado (") + n + ")" : L.T("Could not be closed", "No se pudo cerrar");
             };
             row.Controls.Add(b);
         }
@@ -376,14 +378,14 @@ sealed class AdvisorForm : Form
             string gw = gateway();
             if (gw != "")
             {
-                var b = FlatButton("Abrir el router", true);
+                var b = FlatButton(L.T("Open the router", "Abrir el router"), true);
                 b.Click += (s, e) => { try { Process.Start("http://" + gw); } catch { } };
                 row.Controls.Add(b);
             }
             if (mac != "")
             {
-                var c = FlatButton("Copiar MAC", false);
-                c.Click += (s, e) => { Clipboard.SetText(mac); c.Text = "MAC copiada"; };
+                var c = FlatButton(L.T("Copy MAC", "Copiar MAC"), false);
+                c.Click += (s, e) => { Clipboard.SetText(mac); c.Text = L.T("MAC copied", "MAC copiada"); };
                 row.Controls.Add(c);
             }
             card.Controls.Add(new Label { Text = (ip == "" ? "" : ip + "  ·  ") + mac, ForeColor = Theme.Dim, Font = new Font("Consolas", 9f), AutoSize = true });

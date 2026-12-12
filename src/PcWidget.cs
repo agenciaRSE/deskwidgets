@@ -116,7 +116,7 @@ sealed class PcWidget : Widget
 
     static string Gb(double bytes) { return (bytes / (1L << 30)).ToString(bytes < 100L * (1L << 30) ? "0.0" : "0"); }
     static string Mb(double bps) { return double.IsNaN(bps) ? "—" : (bps / 1e6).ToString(bps < 1e7 ? "0.0" : "0"); }
-    static string Pct(double v) { return double.IsNaN(v) ? "—" : v.ToString("0") + " %"; }
+    static string Pct(double v) { return double.IsNaN(v) ? "—" : L.Pct(v); }
 
     static string Uptime()
     {
@@ -128,8 +128,8 @@ sealed class PcWidget : Widget
     {
         const float x = 16, w = 268, r = x + w;
 
-        Eyebrow(g, "SISTEMA", x, 14);
-        TR(g, "encendido " + Uptime(), fSmall, Theme.Dim, HeaderRight, 14);
+        Eyebrow(g, L.T("SYSTEM", "SISTEMA"), x, 14);
+        TR(g, L.T("up ", "encendido ") + Uptime(), fSmall, Theme.Dim, HeaderRight, 14);
         T(g, Environment.MachineName, fTitle, Theme.Text, x, 30);
         T(g, cpuName.Length > 46 ? cpuName.Substring(0, 46) + "…" : cpuName, fSmall, Theme.Dim, x, 52);
 
@@ -142,8 +142,8 @@ sealed class PcWidget : Widget
 
         // RAM
         y = 136;
-        T(g, "Memoria", fText, Theme.Text, x, y);
-        TR(g, Gb(ramUsed) + " / " + Gb(ramTotal) + " GB  ·  " + (ramFrac * 100).ToString("0") + " %", fText, Theme.Load(ramFrac), r, y);
+        T(g, L.T("Memory", "Memoria"), fText, Theme.Text, x, y);
+        TR(g, Gb(ramUsed) + " / " + Gb(ramTotal) + " GB  ·  " + L.Pct(ramFrac * 100), fText, Theme.Load(ramFrac), r, y);
         Spark(g, new RectangleF(x, y + 20, w, 30), ramH, 100, Theme.Violet, true);
 
         // GPU
@@ -154,8 +154,8 @@ sealed class PcWidget : Widget
 
         // Disk activity
         y = 230;
-        T(g, "Disco", fText, Theme.Text, x, y);
-        TR(g, "L " + Mb(rd) + "  ·  E " + Mb(wr) + " MB/s  ·  " + Pct(disk), fText, Theme.Text, r, y);
+        T(g, L.T("Disk", "Disco"), fText, Theme.Text, x, y);
+        TR(g, L.T("R ", "L ") + Mb(rd) + L.T("  ·  W ", "  ·  E ") + Mb(wr) + " MB/s  ·  " + Pct(disk), fText, Theme.Text, r, y);
         Bar(g, x, y + 20, w, 5, disk / 100, Theme.Load(disk / 100));
 
         // Drives
@@ -171,38 +171,38 @@ sealed class PcWidget : Widget
 
         // Footer
         y += 4;
-        string foot = procs + " procesos";
+        string foot = procs + L.T(" processes", " procesos");
         var ps = SystemInformation.PowerStatus;
         if ((ps.BatteryChargeStatus & BatteryChargeStatus.NoSystemBattery) == 0 && ps.BatteryChargeStatus != BatteryChargeStatus.Unknown)
-            foot += "  ·  batería " + (ps.BatteryLifePercent * 100).ToString("0") + " %" + ((ps.BatteryChargeStatus & BatteryChargeStatus.Charging) != 0 ? " (cargando)"
-                : ps.PowerLineStatus == PowerLineStatus.Online ? " (enchufado)" : "");
+            foot += L.T("  ·  battery ", "  ·  batería ") + L.Pct(ps.BatteryLifePercent * 100) + ((ps.BatteryChargeStatus & BatteryChargeStatus.Charging) != 0 ? L.T(" (charging)", " (cargando)")
+                : ps.PowerLineStatus == PowerLineStatus.Online ? L.T(" (plugged in)", " (enchufado)") : "");
         T(g, foot, fSmall, Theme.Dim, x, y);
 
         // Heavy apps you can close straight from the widget (RAM/CPU hogs with a window).
         y += 26;
-        Eyebrow(g, "APPS QUE MÁS CONSUMEN", x, y);
+        Eyebrow(g, L.T("HEAVIEST APPS", "APPS QUE MÁS CONSUMEN"), x, y);
         y += 18;
         List<Off> offs;
         lock (offLock) offs = offenders;
         if (offs.Count == 0)
-            T(g, "nada destacable ahora", fSmall, Theme.Dim, x, y + 2);
+            T(g, L.T("nothing notable right now", "nada destacable ahora"), fSmall, Theme.Dim, x, y + 2);
         for (int i = 0; i < 2; i++, y += 24)
         {
             if (i >= offs.Count) continue;
             var o = offs[i];
             T(g, o.Name.Length > 18 ? o.Name.Substring(0, 18) + "…" : o.Name, fText, Theme.Text, x, y);
-            string use = Gb(o.Ram * 1048576.0) + " GB" + (o.Cpu >= 5 ? "  ·  " + o.Cpu.ToString("0") + " %" : "");
+            string use = Gb(o.Ram * 1048576.0) + " GB" + (o.Cpu >= 5 ? "  ·  " + L.Pct(o.Cpu) : "");
             TR(g, use, fSmall, Theme.Dim, r - 66, y + 1);
             string name = o.Name;
-            ActionPill(g, new RectangleF(r - 58, y - 1, 58, 20), "Cerrar", Theme.Red, () => AskClose(name));
+            ActionPill(g, new RectangleF(r - 58, y - 1, 58, 20), L.T("Close", "Cerrar"), Theme.Red, () => AskClose(name));
         }
 
-        Button(g, new RectangleF(x, y + 4, w, 30), "✦  Analizar con Claude", true);
+        Button(g, new RectangleF(x, y + 4, w, 30), L.T("✦  Analyze with Claude", "✦  Analizar con Claude"), true);
     }
 
     void AskClose(string name)
     {
-        var ans = MessageBox.Show(this, "¿Cerrar todas las ventanas de «" + name + "»?\n\nSe pedirá guardar si hay cambios sin guardar.",
+        var ans = MessageBox.Show(this, L.T("Close all windows of “" + name + "”?\n\nYou will be asked to save any unsaved changes.", "¿Cerrar todas las ventanas de «" + name + "»?\n\nSe pedirá guardar si hay cambios sin guardar."),
             "DeskWidgets", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
         if (ans != DialogResult.Yes) return;
         ThreadPool.QueueUserWorkItem(_ => { try { Procs.Close(name); } catch { } SampleOffenders(); });
