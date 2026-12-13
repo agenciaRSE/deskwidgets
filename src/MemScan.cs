@@ -20,6 +20,7 @@ static class MemNative
     [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr p);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
     [DllImport("user32.dll")] public static extern int GetWindowTextLength(IntPtr h);
@@ -38,6 +39,8 @@ sealed class Proc
     public long Created;   // FILETIME, tells a reused PID apart
     public string Name;    // image name, without .exe
     public long Mem;       // private working set (what Task Manager calls "Memory")
+    public long WorkingSet;
+    public long Cpu;       // user + kernel time since it started, in 100 ns units
     public string Cmd;     // only for the process names that need it
     public Proc Parent;
     public readonly List<Proc> Kids = new List<Proc>();
@@ -87,7 +90,7 @@ static class MemScan
     static bool IsKDrive(Proc p) { return p.Name.StartsWith("kDrive", StringComparison.OrdinalIgnoreCase); }
 
     // Every process in one syscall (SystemProcessInformation), no handle per process.
-    static List<Proc> List()
+    public static List<Proc> List(bool everySession = false)
     {
         var list = new List<Proc>();
         if (IntPtr.Size != 8) return list;
@@ -114,6 +117,8 @@ static class MemScan
                 {
                     Mem = Marshal.ReadInt64(e, 8),
                     Created = Marshal.ReadInt64(e, 32),
+                    Cpu = Marshal.ReadInt64(e, 40) + Marshal.ReadInt64(e, 48),
+                    WorkingSet = Marshal.ReadInt64(e, 144),
                     Pid = (int)Marshal.ReadInt64(e, 80),
                     Ppid = (int)Marshal.ReadInt64(e, 88),
                 };
@@ -122,7 +127,7 @@ static class MemScan
                 IntPtr name = Marshal.ReadIntPtr(e, 64);
                 p.Name = len > 0 && name != IntPtr.Zero ? Marshal.PtrToStringUni(name, len / 2) : (p.Pid == 0 ? "Idle" : "System");
                 if (p.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) p.Name = p.Name.Substring(0, p.Name.Length - 4);
-                if (sess == SessionId || p.Pid <= 4) list.Add(p);
+                if (everySession || sess == SessionId || p.Pid <= 4) list.Add(p);
                 if (next == 0) break;
                 off += next;
             }

@@ -152,30 +152,37 @@ static class Procs
     // CPU (sampled over 1.5 s) and RAM per process name, top 25, for the model to reason about.
     public static List<Dictionary<string, object>> Top()
     {
-        var procs = Process.GetProcesses();
-        var t0 = new Dictionary<int, TimeSpan>();
-        foreach (var p in procs) try { t0[p.Id] = p.TotalProcessorTime; } catch { }
+        // Two snapshots of every process, one syscall each. Not System.Diagnostics.Process: TotalProcessorTime
+        // is refused for protected processes and each refusal is slow, about 3 s of CPU per call with 300 processes.
+        var t0 = new Dictionary<int, Proc>();
+        foreach (var p in MemScan.List(true)) t0[p.Pid] = p;
         var sw = Stopwatch.StartNew();
         Thread.Sleep(1500);
+        var procs = MemScan.List(true);
         double elapsed = sw.Elapsed.TotalMilliseconds * Environment.ProcessorCount;
+
+        // Same rule as Process.MainWindowHandle: a visible window without an owner.
+        var windowed = new HashSet<int>();
+        MemNative.EnumWindows((h, l) =>
+        {
+            int pid;
+            if (MemNative.IsWindowVisible(h) && MemNative.GetWindow(h, 4 /* GW_OWNER */) == IntPtr.Zero)
+            { MemNative.GetWindowThreadProcessId(h, out pid); windowed.Add(pid); }
+            return true;
+        }, IntPtr.Zero);
 
         var groups = new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase); // cpu, ram, count, window
         foreach (var p in procs)
         {
-            try
-            {
-                double cpu = 0;
-                TimeSpan a;
-                if (t0.TryGetValue(p.Id, out a)) { p.Refresh(); cpu = (p.TotalProcessorTime - a).TotalMilliseconds / elapsed * 100; }
-                double[] g;
-                if (!groups.TryGetValue(p.ProcessName, out g)) groups[p.ProcessName] = g = new double[4];
-                g[0] += cpu;
-                g[1] += p.WorkingSet64 / 1048576.0;
-                g[2]++;
-                if (p.MainWindowHandle != IntPtr.Zero) g[3] = 1;
-            }
-            catch { }
-            finally { p.Dispose(); }
+            if (p.Pid == 0) continue; // Idle: its "CPU" is the free time
+            Proc a;
+            double cpu = t0.TryGetValue(p.Pid, out a) && a.Created == p.Created ? (p.Cpu - a.Cpu) / 10000.0 / elapsed * 100 : 0;
+            double[] g;
+            if (!groups.TryGetValue(p.Name, out g)) groups[p.Name] = g = new double[4];
+            g[0] += cpu;
+            g[1] += p.WorkingSet / 1048576.0;
+            g[2]++;
+            if (windowed.Contains(p.Pid)) g[3] = 1;
         }
         var top = groups.OrderByDescending(kv => kv.Value[0]).Take(15)
             .Union(groups.OrderByDescending(kv => kv.Value[1]).Take(15))
