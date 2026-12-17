@@ -4,7 +4,7 @@
 
 Six native desktop widgets for Windows 10/11 in a single light process. No dependencies and no installers: they are compiled with the C# compiler that already ships with .NET Framework 4.8.
 
-**New in 1.3.2** · The [Codex robot](#codex) changes expression as usage rises.
+**New in 1.3.3** · The [Codex widget](#codex) adapts to your plan. With one limit, it shows a single bar, the percentage left and the reset time.
 
 ![Connection, System, Claude and Memory (sample data)](docs/widgets.png)
 
@@ -27,7 +27,7 @@ Toggle the **CPU widget** independently from the tray menu and pin it with the p
 
 Enable it under **System → Visible widgets → Codex**. It starts hidden. Click the robot to make it jump and refresh local usage. With Windows animations off, the face still changes and the robot remains clickable.
 
-The robot uses the higher of the active five-hour and weekly usage percentages. It smiles below 40%, focuses at 40%, sweats at 75%, looks alarmed at 90% and sleeps at 100%. It turns grey when neither reading is current.
+The robot uses the highest percentage among active limits. It smiles below 40%, focuses at 40%, sweats at 75%, looks alarmed at 90% and sleeps at 100%. It turns grey when neither reading is current.
 
 ![Codex robot expressions by usage](docs/codex-moods.png)
 
@@ -35,7 +35,7 @@ Percentages show the share used at the latest Codex reading. The time beside the
 
 While visible, the widget checks usage events in JSONL files under %USERPROFILE%\.codex\sessions and archived_sessions (or CODEX_HOME) every 15 seconds. Totals cover activity recorded on this PC, including other accounts using the same Windows profile. Cached input is part of input. Totals use the counter reported by Codex. Periods follow local calendar days including today. Regular ChatGPT conversations are excluded. This panel needs no API key and sends no conversations to any service.
 
-![Codex widget with sample data](docs/codex.en.png)
+![Codex widget with sample data](docs/codex.en.png) ![Single weekly limit with remaining percentage and reset date](docs/codex-single.en.png)
 
 ## Language
 

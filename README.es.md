@@ -4,7 +4,7 @@
 
 Seis widgets de escritorio nativos para Windows 10/11 en un único proceso ligero. Sin dependencias ni instaladores: se compilan con el compilador de C# que ya trae .NET Framework 4.8.
 
-**Novedades de la 1.3.2** · El [robot de Codex](#codex) cambia de expresión según el consumo.
+**Novedades de la 1.3.3** · El [widget de Codex](#codex) se adapta a los límites del plan. Si solo hay uno, muestra el porcentaje disponible y la hora de reinicio junto a una única barra.
 
 ![Conexión, Sistema, Claude y Memoria (datos de ejemplo)](docs/widgets.es.png)
 
@@ -27,7 +27,7 @@ El **widget de CPU** se puede mostrar y fijar por separado desde el menú y la c
 
 Actívalo en **Sistema → Widgets visibles → Codex**. Está oculto por defecto. Pulsa el robot para que salte y actualice la lectura local. Si desactivas las animaciones de Windows, la cara sigue cambiando y puedes seguir pulsándolo.
 
-El robot se guía por el mayor porcentaje de uso entre los límites vigentes de cinco horas y semanal. Sonríe por debajo del 40 %, se concentra al 40 %, suda al 75 %, se alarma al 90 % y se duerme al 100 %. Si no hay lecturas vigentes, se ve gris.
+El robot se guía por el porcentaje de uso más alto entre los límites vigentes. Sonríe por debajo del 40 %, se concentra al 40 %, suda al 75 %, se alarma al 90 % y se duerme al 100 %. Si no hay lecturas vigentes, se ve gris.
 
 ![Expresiones del robot de Codex según el consumo](docs/codex-moods.png)
 
@@ -35,7 +35,7 @@ Los porcentajes muestran cuánto has consumido de cada límite. La hora de la ca
 
 Mientras está visible, revisa cada 15 segundos los eventos de consumo de los archivos JSONL en %USERPROFILE%\.codex\sessions y archived_sessions (o CODEX_HOME). Solo suma la actividad registrada en este equipo, incluida la de otras cuentas del mismo perfil de Windows. La entrada en caché forma parte de la entrada. El total se toma del contador que registra Codex. Los periodos siguen los días locales e incluyen hoy. Las conversaciones normales de ChatGPT quedan fuera. Este panel no necesita claves ni envía conversaciones a ningún servicio.
 
-![Widget de Codex con datos de ejemplo](docs/codex.es.png)
+![Widget de Codex con datos de ejemplo](docs/codex.es.png) ![Un único límite semanal con el porcentaje disponible y la fecha de reinicio](docs/codex-single.es.png)
 
 ## Idioma
 

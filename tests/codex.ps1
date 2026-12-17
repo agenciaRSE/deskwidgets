@@ -88,6 +88,30 @@ try {
     $quota.secondary.resets_at = $now + 7200
     Write-Host 'OK - Codex expressions, both limits, thresholds, missing and expired data'
 
+    # Pro Lite may return just a primary weekly window. Verify the actual painted
+    # bars with that window in either slot, then the two-window layout.
+    $weekly = $quota.secondary
+    $weekly.window_minutes = 10080
+    $weekly.used_percent = 50
+    foreach ($slot in 'primary','secondary','both') {
+        $quota.primary = $quota.secondary = $null
+        if ($slot -eq 'both') {
+            $quota.primary = $assembly.CreateInstance('CodexUsage+Window')
+            $quota.primary.window_minutes = 300
+            $quota.primary.used_percent = 50
+            $quota.primary.resets_at = $now + 3600
+            $quota.secondary = $weekly
+        } else { $quota.$slot = $weekly }
+        $w.DrawToBitmap($bitmap,$w.ClientRectangle)
+        $scale = $base.GetField('S',$flags).GetValue($w)
+        $one = $bitmap.GetPixel([int](70*$scale),[int](95*$scale))
+        $two = $bitmap.GetPixel([int](70*$scale),[int](126*$scale))
+        if ($slot -eq 'both') {
+            if ($one.B -gt 100 -or $two.B -lt 200) { throw 'Expected two quota rows' }
+        } elseif ($one.B -lt 200 -or $two.B -gt 100) { throw "Expected one weekly bar in $slot" }
+    }
+    Write-Host 'OK - single weekly limit in either slot and dual quota layout'
+
     $clip = $type.GetProperty('BotClip',$flags).GetValue($w,$null)
     foreach ($frame in 0,-1,5,10) {
         $type.GetField('frame',$flags).SetValue($w,$frame)

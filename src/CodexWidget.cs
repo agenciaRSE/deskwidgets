@@ -194,32 +194,51 @@ sealed class CodexWidget : Widget
         return n.ToString();
     }
 
-    void QuotaBar(Graphics g, float y, CodexUsage.Window window, string label, Color accent)
+    static string WindowLabel(int mins)
     {
-        const float x = 16, w = 268;
-        double used = double.NaN;
-        string detail = L.T("No data", "Sin datos");
-        if (window != null && window.Valid)
+        if (mins <= 0) return L.T("Limit", "Límite");
+        if (mins == 10080) return L.T("Weekly", "Semanal");
+        return mins % 60 == 0 ? mins / 60 + " h" : mins + " min";
+    }
+
+    void DrawLimits(Graphics g, CodexUsage.Limits quota)
+    {
+        // The weekly limit can be the only window and occupy either slot.
+        var first = quota == null ? null : quota.primary;
+        var second = quota == null ? null : quota.secondary;
+        if (second != null && !second.Valid) second = null;
+        if (first == null || !first.Valid) { first = second; second = null; }
+        if (first == null)
         {
-            var reset = DateTimeOffset.FromUnixTimeSeconds(window.resets_at).LocalDateTime;
-            if (window.window_minutes > 0)
-            {
-                int mins = window.window_minutes;
-                label = mins == 10080 ? L.T("Weekly", "Semanal") :
-                    mins % 60 == 0 ? mins / 60 + " h" : mins + " min";
-            }
-            if (reset > DateTime.Now)
-            {
-                used = Math.Max(0, Math.Min(100, window.used_percent.Value));
-                detail = L.T("Resets ", "Reinicio ") + (reset.Date == DateTime.Today ? "" : L.Day(reset) + " ") + L.Time(reset);
-            }
-            else detail = L.T("Awaiting new reading", "Pendiente de lectura");
+            T(g, L.T("No plan limits available", "Sin datos de límites del plan"), fText, Theme.Dim, 16, 86);
+            return;
         }
+        QuotaBar(g, 65, first, second == null);
+        if (second != null) QuotaBar(g, 103, second, false);
+    }
+
+    void QuotaBar(Graphics g, float y, CodexUsage.Window window, bool single)
+    {
+        const float x = 16, w = 268, right = 284;
+        string label = WindowLabel(window.window_minutes);
+        double used = ActivePercent(window, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        bool active = used >= 0;
+        var reset = DateTimeOffset.FromUnixTimeSeconds(window.resets_at).LocalDateTime;
+        string day = reset.Date == DateTime.Today ? "" : L.Day(reset) + " ";
+        if (single && day.Length > 0)
+            day = reset.ToString(L.T("ddd, MMM d", "ddd dd/MM"),
+                System.Globalization.CultureInfo.GetCultureInfo(L.T("en-US", "es-ES"))) + " · ";
+        string detail = active ? L.T("Resets ", "Reinicio ") + day + L.Time(reset)
+            : L.T("Awaiting new reading", "Pendiente de lectura");
+        Color accent = window.window_minutes == 10080 ? Theme.Blue : Theme.Green;
         Color color = used >= 90 ? Theme.Red : used >= 75 ? Theme.Amber : accent;
         T(g, label, fText, Theme.Text, x, y);
-        if (!double.IsNaN(used)) T(g, L.Pct(used), fText, color, x + TW(g, label, fText) + 8, y);
-        TR(g, detail, fSmall, Theme.Dim, 284, y + 1);
-        Bar(g, x, y + 21, w, 5, used / 100, color);
+        if (active) T(g, L.Pct(used), fText, color, x + TW(g, label, fText) + 8, y);
+        if (single && active)
+            TR(g, L.Pct(100 - used) + L.T(" left", " disponible"), fText, Theme.Text, right, y);
+        if (single) T(g, detail, fSmall, Theme.Dim, x, y + 44);
+        else TR(g, detail, fSmall, Theme.Dim, right, y + 1);
+        Bar(g, x, y + (single ? 26 : 21), w, single ? 8 : 5, active ? used / 100 : double.NaN, color);
     }
 
     protected override void Draw(Graphics g)
@@ -254,8 +273,7 @@ sealed class CodexWidget : Widget
         }
         Btn = Bot;
         DrawBot(g);
-        QuotaBar(g, 65, quota == null ? null : quota.primary, "5 h", Theme.Green);
-        QuotaBar(g, 103, quota == null ? null : quota.secondary, L.T("Weekly", "Semanal"), Theme.Blue);
+        DrawLimits(g, quota);
         Line(g, x, 145, 268);
         Eyebrow(g, L.T("TOKENS TODAY · THIS PC", "TOKENS HOY · ESTE PC"), x, 158);
         if (s == null || !s.HasData)
