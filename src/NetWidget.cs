@@ -34,6 +34,7 @@ sealed class NetWidget : Widget
     readonly object pingLock = new object();
     readonly Queue<double> pings = new Queue<double>();
     double routerMs = double.NaN;
+    volatile bool active;
     readonly System.Threading.Timer pingTimer, scanTimer;
     volatile List<Device> devices;
     readonly Dictionary<string, string> names = new Dictionary<string, string>();
@@ -48,6 +49,13 @@ sealed class NetWidget : Widget
     public NetWidget() : base("net", 300, 336)
     {
         NetworkChange.NetworkAddressChanged += (s, e) => nicRecheck = 0;
+        VisibleChanged += (sender, args) =>
+        {
+            active = Visible;
+            lastRx = -1;
+            nicRecheck = 0;
+            lock (pingLock) pings.Clear();
+        };
         pingTimer = new System.Threading.Timer(PingLoop, null, 500, Timeout.Infinite);
         scanTimer = new System.Threading.Timer(ScanLoop, null, 3000, Timeout.Infinite);
     }
@@ -132,6 +140,7 @@ sealed class NetWidget : Widget
     {
         try
         {
+            if (!active) return;
             double ms = PingMs(PingHost);
             lock (pingLock) { pings.Enqueue(ms); while (pings.Count > 30) pings.Dequeue(); }
             string gw = gateway;
@@ -156,6 +165,7 @@ sealed class NetWidget : Widget
     {
         try
         {
+            if (!active) return;
             IPAddress ip = localIp, mask = localMask;
             if (ip == null || mask == null) return;
             uint me = NetMath.ToHost(ip), m = NetMath.ToHost(mask);
@@ -184,7 +194,7 @@ sealed class NetWidget : Widget
             devices = list;
         }
         catch { }
-        finally { scanTimer.Change(devices == null ? 30000 : 180000, Timeout.Infinite); }
+        finally { scanTimer.Change(!active ? 3000 : devices == null ? 30000 : 180000, Timeout.Infinite); }
     }
 
     protected override void OnButton()

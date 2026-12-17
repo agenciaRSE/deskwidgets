@@ -11,6 +11,7 @@ static class Program
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     static NetWidget net;
     static PcWidget pc;
+    static CpuWidget cpu;
     static ClaudeWidget cl;
     static MemWidget mem;
     static NotifyIcon tray;
@@ -46,17 +47,20 @@ static class Program
 
             net = new NetWidget();
             pc = new PcWidget();
+            cpu = new CpuWidget();
             cl = new ClaudeWidget();
             mem = new MemWidget();
             var wa = Screen.PrimaryScreen.WorkingArea;
             net.PlaceDefault(wa.Right - net.Width - 16, wa.Top + 16);
             pc.PlaceDefault(wa.Right - pc.Width - 16, wa.Top + 16 + net.Height + 12);
-            cl.PlaceDefault(wa.Right - cl.Width - 16, wa.Top + 16 + net.Height + 12 + pc.Height + 12);
             mem.PlaceDefault(wa.Right - net.Width - 16 - mem.Width - 12, wa.Top + 16);
+
+            PlaceFree(cl, wa, net, pc, mem);
+            PlaceFree(cpu, wa, net, pc, mem, cl);
 
             pc.Analyze += (s, e) => ShowAdvisor();
             var menu = BuildMenu();
-            net.ContextMenuStrip = pc.ContextMenuStrip = cl.ContextMenuStrip = mem.ContextMenuStrip = menu;
+            net.ContextMenuStrip = pc.ContextMenuStrip = cpu.ContextMenuStrip = cl.ContextMenuStrip = mem.ContextMenuStrip = menu;
             tray = new NotifyIcon { Icon = MakeIcon(), Text = AppName, ContextMenuStrip = menu, Visible = true };
             tray.DoubleClick += (s, e) => ShowAll();
             var ui = SynchronizationContext.Current; // set by WinForms once the first control exists
@@ -68,9 +72,10 @@ static class Program
 
             if (Settings.Bool("net.visible", true)) net.Show();
             if (Settings.Bool("pc.visible", true)) pc.Show();
+            if (Settings.Bool("cpu.visible", true)) cpu.Show();
             if (Settings.Bool("claude.visible", true)) cl.Show();
             if (Settings.Bool("mem.visible", true)) mem.Show();
-            PinGuard.Start(() => { foreach (var w in new Widget[] { net, pc, cl, mem }) w.GuardPin(); });
+            PinGuard.Start(() => { foreach (var w in new Widget[] { net, pc, cpu, cl, mem }) w.GuardPin(); });
             Application.Run();
         }
     }
@@ -80,6 +85,7 @@ static class Program
         var m = new ContextMenuStrip();
         var iNet = new ToolStripMenuItem(L.T("Network widget", "Widget de red"));
         var iPc = new ToolStripMenuItem(L.T("System widget", "Widget de rendimiento"));
+        var iCpu = new ToolStripMenuItem(L.T("CPU widget", "Widget de CPU"));
         var iCl = new ToolStripMenuItem(L.T("Claude widget", "Widget de Claude"));
         var iMem = new ToolStripMenuItem(L.T("Memory widget", "Widget de memoria"));
         var iTop = new ToolStripMenuItem(L.T("Pin all above other windows", "Fijar todos encima de las ventanas"));
@@ -93,23 +99,25 @@ static class Program
         iAlert.Click += (s, e) => MemWidget.AlertsOn = !MemWidget.AlertsOn;
         iNet.Click += (s, e) => Toggle(net, "net");
         iPc.Click += (s, e) => Toggle(pc, "pc");
+        iCpu.Click += (s, e) => Toggle(cpu, "cpu");
         iCl.Click += (s, e) => Toggle(cl, "claude");
         iMem.Click += (s, e) => Toggle(mem, "mem");
         iTop.Click += (s, e) =>
         {
-            bool v = !(net.Pinned && pc.Pinned && cl.Pinned && mem.Pinned);
-            net.Pinned = pc.Pinned = cl.Pinned = mem.Pinned = v;
+            bool v = !(net.Pinned && pc.Pinned && cpu.Pinned && cl.Pinned && mem.Pinned);
+            net.Pinned = pc.Pinned = cpu.Pinned = cl.Pinned = mem.Pinned = v;
         };
         iRun.Click += (s, e) => SetAutostart(!IsAutostart());
         iExit.Click += (s, e) => { mem.OnExit(); tray.Visible = false; Settings.Save(); Application.Exit(); };
-        m.Items.AddRange(new ToolStripItem[] { iAi, iFree, new ToolStripSeparator(), iNet, iPc, iCl, iMem, new ToolStripSeparator(), iTop, iRun, iAlert, new ToolStripSeparator(), iExit });
+        m.Items.AddRange(new ToolStripItem[] { iAi, iFree, new ToolStripSeparator(), iNet, iPc, iCpu, iCl, iMem, new ToolStripSeparator(), iTop, iRun, iAlert, new ToolStripSeparator(), iExit });
         m.Opening += (s, e) =>
         {
             iNet.Checked = net.Visible;
+            iCpu.Checked = cpu.Visible;
             iPc.Checked = pc.Visible;
             iCl.Checked = cl.Visible;
             iMem.Checked = mem.Visible;
-            iTop.Checked = net.Pinned && pc.Pinned && cl.Pinned && mem.Pinned;
+            iTop.Checked = net.Pinned && pc.Pinned && cpu.Pinned && cl.Pinned && mem.Pinned;
             iRun.Checked = IsAutostart();
             iAlert.Checked = MemWidget.AlertsOn;
         };
@@ -134,15 +142,33 @@ static class Program
         advisor.Run();
     }
 
+    // Prefer a free column to placing the next widget below the taskbar.
+    static void PlaceFree(Widget widget, Rectangle area, params Widget[] others)
+    {
+        for (int x = area.Right - widget.Width - 16; x >= area.Left; x -= widget.Width + 12)
+        {
+            int y = area.Top + 16;
+            while (y + widget.Height <= area.Bottom)
+            {
+                var slot = new Rectangle(x, y, widget.Width, widget.Height);
+                var hit = Array.Find(others, other => slot.IntersectsWith(other.Bounds));
+                if (hit == null) { widget.PlaceDefault(x, y); return; }
+                y = hit.Bottom + 12;
+            }
+        }
+        widget.PlaceDefault(area.Left + 16, Math.Max(area.Top, area.Bottom - widget.Height - 16));
+    }
+
     static void ShowAll()
     {
-        foreach (var w in new Form[] { net, pc, cl, mem })
+        foreach (var w in new Form[] { net, pc, cpu, cl, mem })
         {
             w.Show();
             w.Activate();
         }
         Settings.SetBool("net.visible", true);
         Settings.SetBool("pc.visible", true);
+        Settings.SetBool("cpu.visible", true);
         Settings.SetBool("claude.visible", true);
         Settings.SetBool("mem.visible", true);
         Settings.Save();

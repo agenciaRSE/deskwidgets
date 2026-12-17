@@ -5,12 +5,11 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
-using Microsoft.Win32;
 
 sealed class PcWidget : Widget
 {
     readonly Pdh pdh = new Pdh();
-    readonly IntPtr cCpu, cPerf, cFreq, cGpu, cIdle, cRead, cWrite, cProcs;
+    readonly IntPtr cGpu, cIdle, cRead, cWrite, cProcs;
     readonly History cpuH = new History(60), ramH = new History(60);
     readonly string cpuName;
     readonly DriveInfo[] drives;
@@ -33,10 +32,6 @@ sealed class PcWidget : Widget
 
     public PcWidget() : base("pc", 300, 406 + FixedDrives().Length * 22)
     {
-        cCpu = pdh.Add(@"\Processor Information(_Total)\% Processor Utility");
-        if (cCpu == IntPtr.Zero) cCpu = pdh.Add(@"\Processor(_Total)\% Processor Time");
-        cPerf = pdh.Add(@"\Processor Information(_Total)\% Processor Performance");
-        cFreq = pdh.Add(@"\Processor Information(_Total)\Processor Frequency");
         cGpu = pdh.Add(@"\GPU Engine(*engtype_3D)\Utilization Percentage");
         // Per disk, not _Total: a busy HDD next to two idle disks would show a third of its load.
         cIdle = pdh.Add(@"\PhysicalDisk(*)\% Idle Time");
@@ -48,8 +43,7 @@ sealed class PcWidget : Widget
         drives = FixedDrives();
         driveFree = new long[drives.Length];
         driveTotal = new long[drives.Length];
-        using (var k = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0"))
-            cpuName = k == null ? "" : ((k.GetValue("ProcessorNameString") as string) ?? "").Trim();
+        cpuName = CpuMeter.Model;
     }
 
     static double Clamp(double v) { return double.IsNaN(v) ? double.NaN : Math.Max(0, Math.Min(100, v)); }
@@ -57,8 +51,9 @@ sealed class PcWidget : Widget
     protected override void Tick()
     {
         pdh.Collect();
-        cpu = Clamp(pdh.Get(cCpu));
-        ghz = pdh.Get(cFreq) * pdh.Get(cPerf) / 100 / 1000;
+        CpuMeter.Read();
+        cpu = CpuMeter.Load;
+        ghz = CpuMeter.GHz;
         gpu = Clamp(pdh.MaxPerAdapter(cGpu));
         disk = Clamp(100 - pdh.MinExceptTotal(cIdle));
         rd = pdh.Get(cRead);
@@ -94,14 +89,14 @@ sealed class PcWidget : Widget
     }
 
     // The heaviest closable windowed apps, sampled off the UI thread (Procs.Top sleeps 1.5 s).
-    void SampleOffenders()
+    void SampleOffenders(bool force = false)
     {
         sampling = true;
         ThreadPool.QueueUserWorkItem(_ =>
         {
             try
             {
-                var top = Procs.Top()
+                var top = Procs.Recent(force)
                     .Where(p => (bool)p["closable"] && (bool)p["has_window"] && Convert.ToDouble(p["ram_mb"]) >= 600)
                     .OrderByDescending(p => Convert.ToDouble(p["ram_mb"]))
                     .Take(2)
@@ -131,7 +126,7 @@ sealed class PcWidget : Widget
         Eyebrow(g, L.T("SYSTEM", "SISTEMA"), x, 14);
         TR(g, L.T("up ", "encendido ") + Uptime(), fSmall, Theme.Dim, HeaderRight, 14);
         T(g, Environment.MachineName, fTitle, Theme.Text, x, 30);
-        T(g, cpuName.Length > 46 ? cpuName.Substring(0, 46) + "…" : cpuName, fSmall, Theme.Dim, x, 52);
+        T(g, FitText(g, cpuName, fSmall, w), fSmall, Theme.Dim, x, 52);
 
         // CPU
         float y = 76;
@@ -190,8 +185,8 @@ sealed class PcWidget : Widget
         {
             if (i >= offs.Count) continue;
             var o = offs[i];
-            T(g, o.Name.Length > 18 ? o.Name.Substring(0, 18) + "…" : o.Name, fText, Theme.Text, x, y);
             string use = Gb(o.Ram * 1048576.0) + " GB" + (o.Cpu >= 5 ? "  ·  " + L.Pct(o.Cpu) : "");
+            T(g, FitText(g, o.Name, fText, w - 74 - TW(g, use, fSmall)), fText, Theme.Text, x, y);
             TR(g, use, fSmall, Theme.Dim, r - 66, y + 1);
             string name = o.Name;
             ActionPill(g, new RectangleF(r - 58, y - 1, 58, 20), L.T("Close", "Cerrar"), Theme.Red, () => AskClose(name));
@@ -205,7 +200,7 @@ sealed class PcWidget : Widget
         var ans = MessageBox.Show(this, L.T("Close all windows of “" + name + "”?\n\nYou will be asked to save any unsaved changes.", "¿Cerrar todas las ventanas de «" + name + "»?\n\nSe pedirá guardar si hay cambios sin guardar."),
             "DeskWidgets", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
         if (ans != DialogResult.Yes) return;
-        ThreadPool.QueueUserWorkItem(_ => { try { Procs.Close(name); } catch { } SampleOffenders(); });
+        ThreadPool.QueueUserWorkItem(_ => { try { Procs.Close(name); } catch { } SampleOffenders(true); });
     }
 
     public event EventHandler Analyze;

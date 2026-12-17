@@ -2,7 +2,7 @@
 
 *[Read in English](README.md)*
 
-Cuatro widgets de escritorio nativos para Windows 10/11 en un único proceso ligero (~90 MB de RAM con PowerShell de anfitrión, <0,1 % de CPU). Sin dependencias ni instaladores: se compilan con el compilador de C# que ya trae .NET Framework 4.8.
+Cinco widgets de escritorio nativos para Windows 10/11 en un único proceso ligero. Sin dependencias ni instaladores: se compilan con el compilador de C# que ya trae .NET Framework 4.8.
 
 ![Los cuatro widgets en el escritorio: Conexión, Sistema, Claude y Memoria (datos de ejemplo)](docs/widgets.es.png)
 
@@ -10,8 +10,13 @@ Cuatro widgets de escritorio nativos para Windows 10/11 en un único proceso lig
 |---|---|
 | **Conexión** | SSID, estándar Wi-Fi, banda y canal, señal en % y dBm, velocidad de enlace, descarga/subida en vivo con gráfica de 60 s, latencia a 1.1.1.1, jitter, pérdida de paquetes, latencia al router, dispositivos en la red y test de velocidad bajo demanda (Cloudflare). |
 | **Sistema** | CPU (mismo % que el Administrador de tareas, GHz actuales), RAM, GPU, actividad de disco y MB/s, espacio de cada unidad, tiempo encendido, procesos y batería. Incluye **cerrar apps pesadas** y **análisis con Claude**. |
+| **CPU** | Uso y frecuencia, media y pico de las últimas 60 muestras, carga por procesador lógico y cuatro grupos de procesos con mayor consumo. |
 | **Claude** | Consumo de Claude Code: tokens de hoy/semana/mes, coste equivalente a precios API, gráfica de 14 días, y barras de progreso de los límites de **5 h** y **semanal** del plan. |
 | **Memoria** | Para cuando hace falta liberar RAM: uso y memoria comprometida con gráfica de 10 min, lo que más ocupa agrupado como tú lo reconoces (Chrome, cada sesión de Claude Code con sus MCP, Claude Desktop, apps con WebView2, navegadores de agent-browser, MCP huérfanos), y acciones para cerrarlo, **pausar kDrive** 30 min / 1 h / 2 h y **apagar o encender las extensiones de Chrome**. |
+
+El **widget de CPU** se puede mostrar y fijar por separado desde el menú y la chincheta. Cada barra representa un procesador lógico. La lista agrupa por nombre de ejecutable y mide tiempo de CPU durante 1,5 s cada 4 s, como porcentaje de la capacidad total. Puede diferir del indicador general, que tiene en cuenta la frecuencia cuando Windows lo permite.
+
+![Widget de CPU con datos de ejemplo](docs/cpu.es.png)
 
 ## Idioma
 
@@ -150,6 +155,7 @@ src\Lang.cs        Idioma: L.T("English", "Español"), porcentajes y horas
 src\Widget.cs      Base: ventana sin borde, DPI-aware, helpers de dibujo, botones/zonas
 src\PinGuard.cs    Vigila los widgets fijados: detecta si quedan detrás y registra el contexto
 src\NetWidget.cs   Widget de conexión
+src\CpuWidget.cs    CPU, carga por procesador y procesos
 src\PcWidget.cs    Widget de sistema (+ cerrar apps, + botón de análisis)
 src\ClaudeWidget.cs Widget de consumo de Claude
 src\MemWidget.cs   Widget de memoria (+ pausa de kDrive, + extensiones de Chrome)

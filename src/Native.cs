@@ -61,12 +61,12 @@ sealed class Pdh
     public double Get(IntPtr c)
     {
         Value v;
-        if (c == IntPtr.Zero || PdhGetFormattedCounterValue(c, FMT, IntPtr.Zero, out v) != 0) return double.NaN;
+        if (c == IntPtr.Zero || PdhGetFormattedCounterValue(c, FMT, IntPtr.Zero, out v) != 0 || v.CStatus > 1) return double.NaN;
         return v.V;
     }
 
     // Every valid instance of a wildcard counter: name and value. null when the counter is unreadable.
-    List<KeyValuePair<string, double>> Items(IntPtr c)
+    public List<KeyValuePair<string, double>> Items(IntPtr c)
     {
         var list = new List<KeyValuePair<string, double>>();
         if (c == IntPtr.Zero) return null;
@@ -80,7 +80,7 @@ sealed class Pdh
             for (int i = 0; i < count; i++)
             {
                 int o = i * 24;
-                if (Marshal.ReadInt32(buf, o + 8) != 0) continue;
+                if ((uint)Marshal.ReadInt32(buf, o + 8) > 1) continue;
                 string name = Marshal.PtrToStringUni(Marshal.ReadIntPtr(buf, o)) ?? "";
                 list.Add(new KeyValuePair<string, double>(name, BitConverter.Int64BitsToDouble(Marshal.ReadInt64(buf, o + 16))));
             }

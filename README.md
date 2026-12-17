@@ -2,7 +2,7 @@
 
 *[Leer en español](README.es.md)*
 
-Four native desktop widgets for Windows 10/11 in a single light process (~90 MB of RAM with PowerShell as the host, <0.1% CPU). No dependencies and no installers: they are compiled with the C# compiler that already ships with .NET Framework 4.8.
+Five native desktop widgets for Windows 10/11 in a single light process. No dependencies and no installers: they are compiled with the C# compiler that already ships with .NET Framework 4.8.
 
 ![The four widgets on the desktop: Connection, System, Claude and Memory (sample data)](docs/widgets.png)
 
@@ -10,8 +10,13 @@ Four native desktop widgets for Windows 10/11 in a single light process (~90 MB 
 |---|---|
 | **Connection** | SSID, Wi-Fi standard, band and channel, signal in % and dBm, link speed, live download/upload with a 60 s chart, latency to 1.1.1.1, jitter, packet loss, latency to the router, devices on the network and an on-demand speed test (Cloudflare). |
 | **System** | CPU (same % as Task Manager, current GHz), RAM, GPU, disk activity and MB/s, space on each drive, uptime, processes and battery. Includes **closing heavy apps** and **analysis with Claude**. |
+| **CPU** | Usage and frequency, average and peak over the last 60 samples, per-logical-processor load and four busiest process groups. |
 | **Claude** | Claude Code usage: tokens for today/week/month, cost equivalent at API prices, 14-day chart, and progress bars for the plan's **5-hour** and **weekly** limits. |
 | **Memory** | For when you need to free up RAM: usage and committed memory with a 10 min chart, what takes the most space grouped the way you know it (Chrome, each Claude Code session with its MCPs, Claude Desktop, apps with WebView2, agent-browser browsers, orphaned MCPs), and actions to close it, **pause kDrive** for 30 min / 1 h / 2 h and **turn Chrome extensions off or on**. |
+
+Toggle the **CPU widget** independently from the tray menu and pin it with the pushpin. Each bar represents one logical processor. The list groups processes by executable name and samples 1.5 seconds of CPU time every 4 seconds as a share of total capacity. This can differ from overall usage, which accounts for frequency when supported by Windows.
+
+![CPU widget with sample data](docs/cpu.en.png)
 
 ## Language
 
@@ -150,6 +155,7 @@ src\Lang.cs         Language: L.T("English", "Español"), percentages and times
 src\Widget.cs       Base: borderless window, DPI-aware, drawing helpers, buttons/zones
 src\PinGuard.cs     Watches pinned widgets: detects when they fall behind and logs the context
 src\NetWidget.cs    Connection widget
+src\CpuWidget.cs    CPU, logical processors and process ranking
 src\PcWidget.cs     System widget (+ closing apps, + analysis button)
 src\ClaudeWidget.cs Claude usage widget
 src\MemWidget.cs    Memory widget (+ kDrive pause, + Chrome extensions)

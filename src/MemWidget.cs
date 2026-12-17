@@ -286,13 +286,6 @@ sealed class MemWidget : Widget
         }
     }
 
-    string Fit(Graphics g, string s, Font f, float max)
-    {
-        if (TW(g, s, f) <= max) return s;
-        while (s.Length > 1 && TW(g, s + "…", f) > max) s = s.Substring(0, s.Length - 1);
-        return s.TrimEnd() + "…";
-    }
-
     // One line: title, dim detail if it fits, size, and an action pill.
     void Row(Graphics g, float y, Group grp, string detail, string pill, Color pc, Action act)
     {
@@ -302,11 +295,11 @@ sealed class MemWidget : Widget
         float titleMax = sizeRight - TW(g, size, fSmall) - 10 - X;
         // A long session name gives up part of its width, so its status (e.g. "working") is always shown.
         if (grp.Kind == GroupKind.Session) titleMax -= Math.Min(TW(g, detail, fSmall), 84) + 8;
-        string title = Fit(g, grp.Title, fText, titleMax);
+        string title = FitText(g, grp.Title, fText, titleMax);
         T(g, title, fText, Theme.Text, X, y);
         float dx = X + TW(g, title, fText) + 6;
         float room = sizeRight - TW(g, size, fSmall) - 8 - dx;
-        if (!string.IsNullOrEmpty(detail) && room > 30) T(g, Fit(g, detail, fSmall, room), fSmall, Theme.Dim, dx, y + 2);
+        if (!string.IsNullOrEmpty(detail) && room > 30) T(g, FitText(g, detail, fSmall, room), fSmall, Theme.Dim, dx, y + 2);
         TR(g, size, fSmall, Theme.Dim, sizeRight, y + 2);
         var r = new RectangleF(R - 58, y - 1, 58, 20);
         if (isBusy) T(g, L.T("closing…", "cerrando…"), fSmall, Theme.Dim, r.X + 2, y + 2);
@@ -493,7 +486,7 @@ sealed class MemWidget : Widget
         if (tabsLoading) { T(g, L.T("Reading Chrome's task manager…", "Leyendo el administrador de tareas de Chrome…"), fSmall, Theme.Dim, x, y); return y + 22; }
         if (tabs == null)
         {
-            T(g, Fit(g, tabsError ?? L.T("no data", "sin datos"), fSmall, R - 80 - x), fSmall, Theme.Amber, x, y + 2);
+            T(g, FitText(g, tabsError ?? L.T("no data", "sin datos"), fSmall, R - 80 - x), fSmall, Theme.Amber, x, y + 2);
             ActionPill(g, new RectangleF(R - 72, y - 1, 72, 20), L.T("Retry", "Reintentar"), Theme.Blue, () => LoadTabs(grp));
             return y + 26;
         }
@@ -517,7 +510,7 @@ sealed class MemWidget : Widget
             string size = Fmt(p.Mem), more = t.More > 0 ? "+" + t.More : null;
             float sizeRight = R - 66;
             float max = sizeRight - TW(g, size, fSmall) - 10 - x - (more != null ? TW(g, more, fSmall) + 6 : 0);
-            string label = Fit(g, t.Label, fSmall, max);
+            string label = FitText(g, t.Label, fSmall, max);
             T(g, label, fSmall, Theme.Text, x, ry + 2);
             if (more != null) T(g, more, fSmall, Theme.Dim, x + TW(g, label, fSmall) + 6, ry + 2);
             TR(g, size, fSmall, Theme.Dim, sizeRight, ry + 2);

@@ -68,6 +68,7 @@ sealed class History
     public int Count { get { return n; } }
     public int Capacity { get { return v.Length; } }
     public float this[int i] { get { return v[(head - n + i + v.Length) % v.Length]; } }
+    public void Clear() { n = head = 0; }
     public void Push(float x) { v[head] = x; head = (head + 1) % v.Length; if (n < v.Length) n++; }
     public float Max() { float m = 0; for (int i = 0; i < n; i++) m = Math.Max(m, this[i]); return m; }
 }
@@ -125,7 +126,7 @@ abstract class Widget : Form
 
         timer.Interval = 1000;
         timer.Tick += (s, e) => { GuardPin(); if (Visible) { Tick(); Invalidate(); } };
-        timer.Start();
+        VisibleChanged += (sender, args) => timer.Enabled = Visible;
     }
 
     public void PlaceDefault(int x, int y) { if (!hasPos) Location = new Point(x, y); }
@@ -184,6 +185,23 @@ abstract class Widget : Form
     }
 
     protected abstract void Tick();
+    // A partial paint must preserve the hit targets from the last full frame.
+    protected virtual bool DrawPartial(Graphics g, Rectangle clip) { return false; }
+
+    protected static string FitText(Graphics g, string text, Font font, float width)
+    {
+        if (TW(g, text, font) <= width) return text;
+        int lo = 0, hi = text.Length;
+        while (lo + 1 < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (TW(g, text.Substring(0, mid) + "…", font) <= width) lo = mid;
+            else hi = mid;
+        }
+        if (lo > 0 && char.IsHighSurrogate(text[lo - 1])) lo--;
+        return text.Substring(0, lo).TrimEnd() + "…";
+    }
+
     protected abstract void Draw(Graphics g);
     protected virtual void OnButton() { }
 
@@ -264,7 +282,7 @@ abstract class Widget : Form
         RectangleF hz = RectangleF.Empty;
         foreach (var z in zones) if (z.Key.Contains(lp)) { hz = z.Key; break; }
         bool hot = (!Btn.IsEmpty && Btn.Contains(lp)) || !hz.IsEmpty;
-        if (hot != BtnHot || hz != hotZone)
+        if (hot != (BtnHot || !hotZone.IsEmpty) || hz != hotZone)
         {
             if (hz == Pin) pinTip.Show(Pinned ? L.T("Unpin (back to the desktop)", "Soltar (volver al escritorio)") : L.T("Pin above other windows", "Fijar encima de las ventanas"), this, e.X, e.Y + (int)(20 * S));
             else if (hotZone == Pin) pinTip.Hide(this);
@@ -288,6 +306,7 @@ abstract class Widget : Form
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
         g.ScaleTransform(S, S);
+        if (DrawPartial(g, e.ClipRectangle)) return;
         Btn = RectangleF.Empty;
         zones.Clear();
         Draw(g);

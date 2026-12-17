@@ -149,6 +149,24 @@ static class Procs
             && !name.Equals(SelfName, StringComparison.OrdinalIgnoreCase);
     }
 
+    // Background callers only. Coalesce overlapping System and CPU polls.
+    static readonly object sampleLock = new object();
+    static readonly Stopwatch age = new Stopwatch();
+    static List<Dictionary<string, object>> recent;
+
+    public static List<Dictionary<string, object>> Recent(bool force = false)
+    {
+        lock (sampleLock)
+        {
+            if (force || recent == null || age.ElapsedMilliseconds >= 2400)
+            {
+                recent = Top();
+                age.Restart();
+            }
+            return recent;
+        }
+    }
+
     // CPU (sampled over 1.5 s) and RAM per process name, top 25, for the model to reason about.
     public static List<Dictionary<string, object>> Top()
     {

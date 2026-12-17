@@ -56,7 +56,7 @@ sealed class ClaudeWidget : Widget
         Native.SystemParametersInfo(0x1042 /* SPI_GETCLIENTAREAANIMATION */, 0, ref on, 0);
         motion = on;
         anim.Tick += (s, e) => { if (Visible) Animate(); };
-        if (motion) anim.Start();
+        if (motion) VisibleChanged += (sender, args) => anim.Enabled = Visible;
     }
 
     // ~30 fps. Repaints only the sprite unless a bar is still moving or glowing.
@@ -66,7 +66,19 @@ sealed class ClaudeWidget : Widget
         lastT = t;
         bool bars = Ease(ref show5h, pct5h, k) | Ease(ref showWeek, pctWeek, k);
         if (bars || Math.Max(pct5h, pctWeek) >= 90) Invalidate();
-        else Invalidate(Rectangle.Round(new RectangleF((CX - 4) * S, (CY - 4) * S, (15 * U + 8) * S, (12 * U + 8) * S)));
+        else Invalidate(SpriteArea);
+    }
+
+    Rectangle SpriteArea
+    {
+        get { return Rectangle.Round(new RectangleF((CX - 4) * S, (CY - 4) * S, (15 * U + 8) * S, (12 * U + 8) * S)); }
+    }
+
+    protected override bool DrawPartial(Graphics g, Rectangle clip)
+    {
+        if (clip != SpriteArea) return false;
+        DrawClawd(g);
+        return true;
     }
 
     static bool Ease(ref double v, double target, float k)
@@ -133,7 +145,7 @@ sealed class ClaudeWidget : Widget
     {
         ReadLimits();
         CheckAlerts();
-        if (!scanning && (!scanned || ticks++ % 15 == 0))
+        if (!scanning && (ticks++ % 15 == 0))
         {
             scanning = true;
             ThreadPool.QueueUserWorkItem(_ => { try { Scan(); } catch { } finally { scanning = false; scanned = true; } });
