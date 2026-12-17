@@ -2,7 +2,7 @@
 
 *[Leer en español](README.es.md)*
 
-Five native desktop widgets for Windows 10/11 in a single light process. No dependencies and no installers: they are compiled with the C# compiler that already ships with .NET Framework 4.8.
+Six native desktop widgets for Windows 10/11 in a single light process. No dependencies and no installers: they are compiled with the C# compiler that already ships with .NET Framework 4.8.
 
 ![The four widgets on the desktop: Connection, System, Claude and Memory (sample data)](docs/widgets.png)
 
@@ -11,12 +11,21 @@ Five native desktop widgets for Windows 10/11 in a single light process. No depe
 | **Connection** | SSID, Wi-Fi standard, band and channel, signal in % and dBm, link speed, live download/upload with a 60 s chart, latency to 1.1.1.1, jitter, packet loss, latency to the router, devices on the network and an on-demand speed test (Cloudflare). |
 | **System** | CPU (same % as Task Manager, current GHz), RAM, GPU, disk activity and MB/s, space on each drive, uptime, processes and battery. Includes **closing heavy apps** and **analysis with Claude**. |
 | **CPU** | Usage and frequency, average and peak over the last 60 samples, per-logical-processor load and four busiest process groups. |
+| **Codex** | Codex limits for the ChatGPT plan, reset times, local token totals for today, 7 and 30 days and a 14-day chart. |
 | **Claude** | Claude Code usage: tokens for today/week/month, cost equivalent at API prices, 14-day chart, and progress bars for the plan's **5-hour** and **weekly** limits. |
 | **Memory** | For when you need to free up RAM: usage and committed memory with a 10 min chart, what takes the most space grouped the way you know it (Chrome, each Claude Code session with its MCPs, Claude Desktop, apps with WebView2, agent-browser browsers, orphaned MCPs), and actions to close it, **pause kDrive** for 30 min / 1 h / 2 h and **turn Chrome extensions off or on**. |
 
 Toggle the **CPU widget** independently from the tray menu and pin it with the pushpin. Each bar represents one logical processor. The list groups processes by executable name and samples 1.5 seconds of CPU time every 4 seconds as a share of total capacity. This can differ from overall usage, which accounts for frequency when supported by Windows.
 
 ![CPU widget with sample data](docs/cpu.en.png)
+
+### Codex
+
+Enable it under **System → Visible widgets → Codex**. It starts hidden. Percentages show the share used at the latest Codex reading. The time beside the title identifies that reading. Expired limits wait for a fresh reading.
+
+While visible, the widget checks usage events in JSONL files under %USERPROFILE%\.codex\sessions and archived_sessions (or CODEX_HOME) every 15 seconds. Totals cover activity recorded on this PC, including other accounts using the same Windows profile. Cached input is part of input. Totals use the counter reported by Codex. Periods follow local calendar days including today. Regular ChatGPT conversations are excluded. This panel needs no API key and sends no conversations to any service.
+
+![Codex widget with sample data](docs/codex.en.png)
 
 ## Language
 
@@ -105,7 +114,7 @@ Smart App Control (Windows 11) blocks unsigned executables, **even if you compil
   - If Windows or another app leaves a pinned widget behind normal windows, it comes back to the front by itself without taking your focus. It checks when you switch windows, when something changes its order and every second. If something keeps pushing it down, it tries only every 30 s. It does not compete with other windows that are also "always on top".
   - Each case is recorded in `%APPDATA%\DeskWidgets\pin.log` (about 2 × 256 KB at most): what failed, what was covering it, the active app and the previous one, the last change of order and the last system event (sleep, lock, displays, Explorer). Unpinning also records what was covering the widget. Windows does not say which process changed the order, only whether it came from outside. It stores process names and window classes, never titles.
 - Right-click a widget, or the tray icon, to show or hide each widget, pin them all on top, start with Windows or exit.
-- Under **System → Visible widgets**, click Net, CPU, Claude or Memory to show or hide a panel. Blue indicators mark visible panels. DeskWidgets remembers your selection across restarts.
+- Under **System → Visible widgets**, click Net, CPU, Codex, Claude or Memory to show or hide a panel. Blue indicators mark visible panels. DeskWidgets remembers your selection across restarts.
 - In **CPU** and **System**, **Close** asks for confirmation and requests a normal close of the app’s windows in your session. It never forces a quit. Protected and windowless processes have no button.
 - **Memory widget**: each row has its button and all of them ask for confirmation.
   - **Claude Code session**: closes Claude and its processes (MCPs, shells). Only possible when it is idle; while it is working or waiting for your answer it shows "in use". Closing it copies `cd "<project>"; claude --resume <id>` to the clipboard so you can continue the conversation. Those idle for 30 min or more show in amber.
@@ -166,6 +175,8 @@ src\PinGuard.cs     Watches pinned widgets: detects when they fall behind and lo
 src\NetWidget.cs    Connection widget
 src\CpuWidget.cs    CPU, logical processors and process ranking
 src\PcWidget.cs     System widget (+ closing apps, + analysis button)
+src\CodexWidget.cs  Codex UI
+src\CodexUsage.cs   Codex JSONL
 src\ClaudeWidget.cs Claude usage widget
 src\MemWidget.cs    Memory widget (+ kDrive pause, + Chrome extensions)
 src\ChromeTabs.cs   Reads Chrome's task manager (tabs of each process)

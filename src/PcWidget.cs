@@ -30,7 +30,7 @@ sealed class PcWidget : Widget
     List<Off> offenders = new List<Off>();
     volatile bool sampling, sizing;
 
-    public PcWidget() : base("pc", 300, 470 + FixedDrives().Length * 22)
+    public PcWidget() : base("pc", 300, 506 + FixedDrives().Length * 22)
     {
         cGpu = pdh.Add(@"\GPU Engine(*engtype_3D)\Utilization Percentage");
         // Per disk, not _Total: a busy HDD next to two idle disks would show a third of its load.
@@ -196,14 +196,15 @@ sealed class PcWidget : Widget
 
         y += 46;
         Eyebrow(g, L.T("VISIBLE WIDGETS", "WIDGETS VISIBLES"), x, y);
-        float left = x;
         for (int i = 0; i < switches.Count; i++)
         {
             var item = switches[i];
             var target = item.Value;
             bool on = target.Visible;
-            float width = i < 2 ? 53 : 72;
-            var rect = new RectangleF(left, y + 18, width, 30);
+            int columns = i < 3 ? 3 : 2;
+            float width = (w + 6) / columns - 6;
+            float left = x + (i < 3 ? i : i - 3) * (width + 6);
+            var rect = new RectangleF(left, y + (i < 3 ? 18 : 54), width, 30);
             Zone(rect, target.ToggleVisibility);
             Fill(g, rect, 7, IsHot(rect) ? Theme.Hot : on ? Color.FromArgb(42, Theme.Blue) : Theme.Track);
             var color = on ? Theme.Blue : Theme.Dim;
@@ -214,7 +215,6 @@ sealed class PcWidget : Widget
                 if (on) using (var brush = new SolidBrush(color)) g.FillEllipse(brush, left + 9, cy - 2, 4, 4);
             }
             T(g, item.Key, fSmall, on ? Theme.Text : Theme.Dim, left + 20, rect.Y + 7);
-            left += width + 6;
         }
     }
 

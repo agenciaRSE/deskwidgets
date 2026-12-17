@@ -2,7 +2,7 @@
 
 *[Read in English](README.md)*
 
-Cinco widgets de escritorio nativos para Windows 10/11 en un único proceso ligero. Sin dependencias ni instaladores: se compilan con el compilador de C# que ya trae .NET Framework 4.8.
+Seis widgets de escritorio nativos para Windows 10/11 en un único proceso ligero. Sin dependencias ni instaladores: se compilan con el compilador de C# que ya trae .NET Framework 4.8.
 
 ![Los cuatro widgets en el escritorio: Conexión, Sistema, Claude y Memoria (datos de ejemplo)](docs/widgets.es.png)
 
@@ -11,12 +11,21 @@ Cinco widgets de escritorio nativos para Windows 10/11 en un único proceso lige
 | **Conexión** | SSID, estándar Wi-Fi, banda y canal, señal en % y dBm, velocidad de enlace, descarga/subida en vivo con gráfica de 60 s, latencia a 1.1.1.1, jitter, pérdida de paquetes, latencia al router, dispositivos en la red y test de velocidad bajo demanda (Cloudflare). |
 | **Sistema** | CPU (mismo % que el Administrador de tareas, GHz actuales), RAM, GPU, actividad de disco y MB/s, espacio de cada unidad, tiempo encendido, procesos y batería. Incluye **cerrar apps pesadas** y **análisis con Claude**. |
 | **CPU** | Uso y frecuencia, media y pico de las últimas 60 muestras, carga por procesador lógico y cuatro grupos de procesos con mayor consumo. |
+| **Codex** | Límites de Codex del plan de ChatGPT, próxima renovación de cada límite, tokens locales de hoy, 7 y 30 días y gráfica de 14 días. |
 | **Claude** | Consumo de Claude Code: tokens de hoy/semana/mes, coste equivalente a precios API, gráfica de 14 días, y barras de progreso de los límites de **5 h** y **semanal** del plan. |
 | **Memoria** | Para cuando hace falta liberar RAM: uso y memoria comprometida con gráfica de 10 min, lo que más ocupa agrupado como tú lo reconoces (Chrome, cada sesión de Claude Code con sus MCP, Claude Desktop, apps con WebView2, navegadores de agent-browser, MCP huérfanos), y acciones para cerrarlo, **pausar kDrive** 30 min / 1 h / 2 h y **apagar o encender las extensiones de Chrome**. |
 
 El **widget de CPU** se puede mostrar y fijar por separado desde el menú y la chincheta. Cada barra representa un procesador lógico. La lista agrupa por nombre de ejecutable y mide tiempo de CPU durante 1,5 s cada 4 s, como porcentaje de la capacidad total. Puede diferir del indicador general, que tiene en cuenta la frecuencia cuando Windows lo permite.
 
 ![Widget de CPU con datos de ejemplo](docs/cpu.es.png)
+
+### Codex
+
+Actívalo en **Sistema → Widgets visibles → Codex**. Está oculto por defecto. Los porcentajes indican el uso consumido en la última lectura de Codex. La hora junto al título indica cuándo se registró. Si el límite caduca, el widget espera otra lectura y evita mostrar un cero ficticio.
+
+Mientras está visible, revisa cada 15 segundos los eventos de consumo de los archivos JSONL en %USERPROFILE%\.codex\sessions y archived_sessions (o CODEX_HOME). Solo suma la actividad registrada en este equipo, incluida la de otras cuentas del mismo perfil de Windows. La entrada en caché forma parte de la entrada. El total se toma del contador que registra Codex. Los periodos siguen los días locales e incluyen hoy. Las conversaciones normales de ChatGPT quedan fuera. Este panel no necesita claves ni envía conversaciones a ningún servicio.
+
+![Widget de Codex con datos de ejemplo](docs/codex.es.png)
 
 ## Idioma
 
@@ -105,7 +114,7 @@ Smart App Control (Windows 11) bloquea los ejecutables sin firmar, **aunque los 
   - Si Windows u otra app deja un widget fijado por detrás de ventanas normales, vuelve solo al frente sin quitarte el foco. Lo comprueba al cambiar de ventana, cuando algo cambia su orden y cada segundo. Si algo lo baja una y otra vez, pasa a intentarlo cada 30 s. No compite con otras ventanas que también estén «siempre encima».
   - Cada caso queda en `%APPDATA%\DeskWidgets\pin.log` (máx. unos 2 × 256 KB): qué falló, qué lo tapaba, la app activa y la anterior, el último cambio de orden y el último evento del sistema (suspensión, bloqueo, pantallas, Explorer). Al soltar la chincheta también se anota qué tapaba el widget. Windows no dice qué proceso cambió el orden, solo si vino de fuera. Guarda nombres de procesos y clases de ventana, nunca títulos.
 - Clic derecho en un widget, o en el icono de la bandeja, para mostrar u ocultar cada widget, fijarlos todos encima, iniciar con Windows o salir.
-- En **Sistema → Widgets visibles**, pulsa Red, CPU, Claude o Memoria para mostrar u ocultar el panel. El indicador azul señala los visibles. DeskWidgets recuerda la selección al reiniciar.
+- En **Sistema → Widgets visibles**, pulsa Red, CPU, Codex, Claude o Memoria para mostrar u ocultar el panel. El indicador azul señala los visibles. DeskWidgets recuerda la selección al reiniciar.
 - En **CPU** y **Sistema**, **Cerrar** pide confirmación y solicita el cierre normal de las ventanas de la aplicación en tu sesión. No fuerza el cierre. Los procesos protegidos o sin ventana se muestran sin botón.
 - **Widget de memoria**: cada fila tiene su botón y todos piden confirmación.
   - **Sesión de Claude Code**: cierra Claude y sus procesos (MCP, shells). Solo se puede si está inactiva; si está trabajando o esperando tu respuesta sale «en uso». Al cerrarla copia al portapapeles `cd "<proyecto>"; claude --resume <id>` para seguir la conversación. Las inactivas desde hace 30 min o más salen en ámbar.
@@ -166,6 +175,8 @@ src\PinGuard.cs    Vigila los widgets fijados: detecta si quedan detrás y regis
 src\NetWidget.cs   Widget de conexión
 src\CpuWidget.cs    CPU, carga por procesador y procesos
 src\PcWidget.cs    Widget de sistema (+ cerrar apps, + botón de análisis)
+src\CodexWidget.cs  Codex UI
+src\CodexUsage.cs   Codex JSONL
 src\ClaudeWidget.cs Widget de consumo de Claude
 src\MemWidget.cs   Widget de memoria (+ pausa de kDrive, + extensiones de Chrome)
 src\ChromeTabs.cs  Lee el administrador de tareas de Chrome (pestañas de cada proceso)

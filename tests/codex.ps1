@@ -1,0 +1,49 @@
+# Windows PowerShell, after build.ps1. Synthetic events only.
+$ErrorActionPreference = 'Stop'
+$file = Join-Path (Split-Path $PSScriptRoot) 'DeskWidgets.dll'
+$assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($file))
+$reader = $assembly.CreateInstance('CodexUsage')
+$root = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N'))
+$dir = Join-Path $root 'sessions'
+$archive = Join-Path $root 'archived_sessions'
+$path = Join-Path $dir 'rollout-test.jsonl'
+$other = Join-Path $archive 'rollout-test.jsonl'
+function New-Reading($day, $total, $last, $id) {
+    $time = [DateTimeOffset]::new([DateTime]::Today.AddDays($day).AddHours(1)).ToUniversalTime().ToString('o')
+    $record = @{timestamp=$time;type='event_msg';payload=@{
+        type='token_count'
+        info=@{total_token_usage=@{total_tokens=$total};last_token_usage=@{total_tokens=$last}}
+        rate_limits=@{limit_id=$id;primary=@{used_percent=18;resets_at=1900000000;window_minutes=300}}
+    }}
+    return ($record | ConvertTo-Json -Compress -Depth 8)
+}
+[void][IO.Directory]::CreateDirectory($dir)
+[void][IO.Directory]::CreateDirectory($archive)
+try {
+    if ($reader.Scan($root).HasData) { throw 'Empty history' }
+    $first = New-Reading -1 900 10 'codex'
+    $second = New-Reading 0 920 20 'premium'
+    [IO.File]::WriteAllText($path, "$first$([Environment]::NewLine)$first$([Environment]::NewLine)$second")
+    $s = $reader.Scan($root)
+    if ($s.Month -ne 10 -or $s.Today.total_tokens -ne 0) { throw 'Inherited or incomplete tokens counted' }
+    [IO.File]::AppendAllText($path, [Environment]::NewLine)
+    foreach ($attempt in 1,2) {
+        $s = $reader.Scan($root)
+        if ($s.Week -ne 30 -or $s.Today.total_tokens -ne 20 -or $s.Days[12] -ne 10) { throw 'Day split or duplicate' }
+        if ($s.Quota.limit_id -ne 'codex' -or $s.Quota.primary.used_percent -ne 18) { throw 'Wrong quota' }
+    }
+    [IO.File]::Copy($path,$other)
+    if ($reader.Scan($root).Month -ne 30) { throw 'Duplicate archive' }
+    [IO.File]::Delete($path)
+    [IO.File]::AppendAllText($other, (New-Reading 0 5 5 'codex') + [Environment]::NewLine)
+    if ($reader.Scan($root).Month -ne 35) { throw 'Counter reset' }
+    [IO.File]::WriteAllText($other, (New-Reading 0 3 3 'codex') + [Environment]::NewLine)
+    if ($reader.Scan($root).Month -ne 3) { throw 'Truncated file' }
+    Write-Host 'OK - Codex events, fork, partial write, duplicate, midnight, quota, archive, reset and truncation'
+} finally {
+    [IO.File]::Delete($path)
+    [IO.File]::Delete($other)
+    [IO.Directory]::Delete($dir)
+    [IO.Directory]::Delete($archive)
+    [IO.Directory]::Delete($root)
+}
