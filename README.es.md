@@ -4,7 +4,7 @@
 
 Seis widgets de escritorio nativos para Windows 10/11 en un único proceso ligero. Sin dependencias ni instaladores: se compilan con el compilador de C# que ya trae .NET Framework 4.8.
 
-**[Novedades de la 1.3.1](https://github.com/agenciaRSE/deskwidgets/releases/latest)** · Codex estrena un robot de píxeles. Haz clic en él para volver a leer el consumo de este equipo.
+**Novedades de la 1.3.2** · El [robot de Codex](#codex) cambia de expresión según el consumo.
 
 ![Conexión, Sistema, Claude y Memoria (datos de ejemplo)](docs/widgets.es.png)
 
@@ -25,7 +25,11 @@ El **widget de CPU** se puede mostrar y fijar por separado desde el menú y la c
 
 ## Codex
 
-Actívalo en **Sistema → Widgets visibles → Codex**. Está oculto por defecto. El robot parpadea y salta al pulsarlo. Si desactivas las animaciones de Windows, el clic sigue funcionando.
+Actívalo en **Sistema → Widgets visibles → Codex**. Está oculto por defecto. Pulsa el robot para que salte y actualice la lectura local. Si desactivas las animaciones de Windows, la cara sigue cambiando y puedes seguir pulsándolo.
+
+El robot se guía por el mayor porcentaje de uso entre los límites vigentes de cinco horas y semanal. Sonríe por debajo del 40 %, se concentra al 40 %, suda al 75 %, se alarma al 90 % y se duerme al 100 %. Si no hay lecturas vigentes, se ve gris.
+
+![Expresiones del robot de Codex según el consumo](docs/codex-moods.png)
 
 Los porcentajes muestran cuánto has consumido de cada límite. La hora de la cabecera corresponde al último registro de Codex. Pulsar el robot vuelve a leer los archivos locales sin hacer una consulta a tu cuenta. Si el límite caduca, el widget espera otra lectura y evita mostrar un cero ficticio.
 

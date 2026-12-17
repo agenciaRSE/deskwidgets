@@ -57,6 +57,37 @@ $type = $w.GetType()
 $bitmap = [Drawing.Bitmap]::new($w.Width, $w.Height)
 try {
 
+    $expression = $type.GetMethod('Expression',[Reflection.BindingFlags]'Static,NonPublic')
+    $summary = $assembly.CreateInstance('CodexUsage+Summary')
+    $summary.Quota = $assembly.CreateInstance('CodexUsage+Limits')
+    $quota = $summary.Quota
+    $quota.primary = $assembly.CreateInstance('CodexUsage+Window')
+    $quota.secondary = $assembly.CreateInstance('CodexUsage+Window')
+    $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $quota.primary.resets_at = $now + 3600
+    $quota.secondary.resets_at = $now + 7200
+    $type.GetField('data',$flags).SetValue($w,$summary)
+    foreach ($case in @(
+        @($null,$null,'Unknown'), @(0,0,'Calm'), @(39.99,1,'Calm'),
+        @(0,40,'Focused'), @(74.99,25,'Focused'), @(75,0,'Worried'),
+        @(1,89.99,'Worried'), @(90,10,'Alarmed'), @(99.99,0,'Alarmed'),
+        @(0,100,'Asleep'), @(100,50,'Asleep')
+    )) {
+        $quota.primary.used_percent = $case[0]
+        $quota.secondary.used_percent = $case[1]
+        $actual = $expression.Invoke($null,@($quota,$now)).ToString()
+        if ($actual -ne $case[2]) { throw "Expected $($case[2]), got $actual" }
+        $w.DrawToBitmap($bitmap,$w.ClientRectangle)
+        if ($type.GetField('mood',$flags).GetValue($w).ToString() -ne $actual) { throw 'Incorrect face' }
+    }
+    $quota.primary.resets_at = $now
+    if ($expression.Invoke($null,@($quota,$now)).ToString() -ne 'Focused') { throw 'Expired limit' }
+    $quota.secondary.resets_at = $now - 1
+    if ($expression.Invoke($null,@($quota,$now)).ToString() -ne 'Unknown') { throw 'Both limits expired' }
+    $quota.secondary.used_percent = 15
+    $quota.secondary.resets_at = $now + 7200
+    Write-Host 'OK - Codex expressions, both limits, thresholds, missing and expired data'
+
     $clip = $type.GetProperty('BotClip',$flags).GetValue($w,$null)
     foreach ($frame in 0,-1,5,10) {
         $type.GetField('frame',$flags).SetValue($w,$frame)

@@ -11,7 +11,36 @@ sealed class CodexWidget : Widget
     volatile bool scanning, failed;
     int ticks;
 
-    // Idle animation sleeps between blinks. Only the small robot repaints during a jump.
+    enum Mood { Unknown, Calm, Focused, Worried, Alarmed, Asleep }
+
+    static double ActivePercent(CodexUsage.Window window, long now)
+    {
+        return window != null && window.Valid && window.resets_at > now
+            ? Math.Max(0, Math.Min(100, window.used_percent.Value)) : -1;
+    }
+
+    static Mood Expression(CodexUsage.Limits quota, long now)
+    {
+        if (quota == null) return Mood.Unknown;
+        double used = Math.Max(ActivePercent(quota.primary, now), ActivePercent(quota.secondary, now));
+        return used >= 100 ? Mood.Asleep : used >= 90 ? Mood.Alarmed : used >= 75 ? Mood.Worried :
+            used >= 40 ? Mood.Focused : used >= 0 ? Mood.Calm : Mood.Unknown;
+    }
+
+    // One 12 x 6 pixel face per mood. Eyes and mouths stay distinct without motion.
+    static readonly string[][] Faces =
+    {
+        new[] { "............", "............", "..##....##..", "............", ".....++.....", "............" },
+        new[] { "............", "..##....##..", "..##....##..", "..##....##..", ".++.+..+.++.", ".....++....." },
+        new[] { "............", ".##......##.", "...#....#...", "..##....##..", "............", "....++++...." },
+        new[] { "...#....#...", "..#......#..", "............", "..##....##..", ".....++.....", "....+..+...." },
+        new[] { "..##....##..", ".#..#..#..#.", ".#..#..#..#.", "..##....##..", ".....++.....", ".....++....." },
+        new[] { "............", "............", ".#..#..#..#.", "..##....##..", "............", ".....++....." }
+    };
+
+    // The timer sleeps between blinks. Faster frames only repaint the robot.
+    Mood mood;
+    int phase;
     readonly System.Windows.Forms.Timer animation = new System.Windows.Forms.Timer();
     readonly bool motion;
     int frame;
@@ -25,19 +54,26 @@ sealed class CodexWidget : Widget
         motion = on;
         VisibleChanged += (sender, args) =>
         {
-            ticks = frame = 0;
-            animation.Interval = 4000;
+            ticks = frame = phase = 0;
+            SetPace();
             animation.Enabled = Visible && motion;
         };
         animation.Tick += (sender, args) =>
         {
-            if (frame == 0) frame = -1;
-            else if (frame < 0 || frame >= 10) frame = 0;
-            else frame++;
-            animation.Interval = frame == 0 ? 4000 : frame < 0 ? 150 : 45;
+            if (frame > 0) frame = frame == 10 ? 0 : frame + 1;
+            else if (mood == Mood.Calm) frame = frame == 0 ? -1 : 0;
+            else phase = (phase + 1) % 4;
+            SetPace();
             Invalidate(BotClip);
         };
         Disposed += (sender, args) => animation.Dispose();
+    }
+
+    void SetPace()
+    {
+        animation.Interval = frame > 0 ? 45 : frame < 0 ? 150 :
+            mood == Mood.Alarmed ? 150 : mood == Mood.Worried ? 280 :
+            mood == Mood.Focused ? 420 : mood == Mood.Asleep ? 1100 : 4000;
     }
 
     protected override void OnButton()
@@ -62,13 +98,18 @@ sealed class CodexWidget : Widget
         var state = g.Save();
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
         int lift = frame > 0 ? (int)Math.Round(7 * Math.Sin(Math.PI * frame / 11)) : 0;
-        g.TranslateTransform(213, 14 - lift);
+        bool worried = mood == Mood.Worried, alarm = mood == Mood.Alarmed, sleeping = mood == Mood.Asleep;
+        bool step = (phase & 1) != 0;
+        int shake = alarm && motion && frame == 0 ? (step ? 1 : -1) : 0;
+        g.TranslateTransform(213 + shake, 14 - lift);
         g.ScaleTransform(2, 2);
-        using (var shell = new SolidBrush(BtnHot ? Color.FromArgb(179, 255, 227) : Color.FromArgb(112, 240, 197)))
-        using (var shade = new SolidBrush(Color.FromArgb(31, 166, 141)))
+        bool offline = mood == Mood.Unknown;
+        using (var shell = new SolidBrush(offline ? Theme.Dim : BtnHot ? Color.FromArgb(179, 255, 227) : Color.FromArgb(112, 240, 197)))
+        using (var shade = new SolidBrush(offline ? Theme.Hot : Color.FromArgb(31, 166, 141)))
         using (var visor = new SolidBrush(Color.FromArgb(9, 43, 47)))
         using (var light = new SolidBrush(Color.FromArgb(226, 255, 246)))
-        using (var led = new SolidBrush(scanning ? Theme.Amber : Theme.Blue))
+        using (var led = new SolidBrush(offline || sleeping ? Theme.Dim : alarm ? Theme.Red :
+            worried || scanning ? Theme.Amber : Theme.Blue))
         {
             // Antenna and stepped case.
             g.FillRectangle(shade, 10, 2, 2, 3);
@@ -81,23 +122,45 @@ sealed class CodexWidget : Widget
             g.FillRectangle(light, 5, 4, 7, 1);
             g.FillRectangle(visor, 5, 7, 12, 6);
             g.FillRectangle(visor, 6, 6, 10, 8);
-            // Eyes, cheeks and a tiny smile.
-            int eye = frame < 0 ? 1 : 3;
-            g.FillRectangle(light, 7, 11 - eye, 2, eye);
-            g.FillRectangle(light, 13, 11 - eye, 2, eye);
-            g.FillRectangle(shell, 10, 11, 2, 1);
-            g.FillRectangle(shade, 6, 11, 2, 1);
-            g.FillRectangle(shade, 14, 11, 2, 1);
+            var face = Faces[(int)mood];
+            for (int row = 0; row < face.Length; row++)
+            {
+                if (frame < 0 && row < 3) continue;
+                for (int col = 0; col < face[row].Length; col++)
+                {
+                    char pixel = face[row][col];
+                    if (pixel != '.') g.FillRectangle(pixel == '#' ? light : alarm ? led : shell, 5 + col, 7 + row, 1, 1);
+                }
+            }
+            if (worried)
+            {
+                int drop = 3 + phase;
+                using (var sweat = new SolidBrush(Theme.Blue))
+                {
+                    g.FillRectangle(sweat, 19, drop, 1, 2);
+                    g.FillRectangle(sweat, 18, drop + 2, 3, 2);
+                    g.FillRectangle(sweat, 19, drop + 4, 1, 1);
+                }
+            }
+            if (sleeping)
+            {
+                int z = step ? 0 : 1;
+                g.FillRectangle(light, 17, z, 4, 1);
+                g.FillRectangle(light, 19, z + 1, 1, 1);
+                g.FillRectangle(light, 18, z + 2, 1, 1);
+                g.FillRectangle(light, 17, z + 3, 4, 1);
+            }
             // Terminal prompt on the chest and articulated hands.
             g.FillRectangle(shell, 6, 16, 10, 4);
             g.FillRectangle(visor, 8, 16, 1, 1);
             g.FillRectangle(visor, 9, 17, 1, 1);
             g.FillRectangle(visor, 8, 18, 1, 1);
             g.FillRectangle(visor, 11, 18, 3, 1);
-            g.FillRectangle(shade, 6, 20, 3, 2);
-            g.FillRectangle(shade, 13, 20, 3, 2);
-            g.FillRectangle(shell, 2, 16, 3, 3);
-            int hand = frame > 0 ? 13 + frame % 2 : BtnHot ? 14 : 16;
+            bool walking = motion && (mood == Mood.Focused || worried);
+            g.FillRectangle(shade, 6, walking && step ? 19 : 20, 3, 2);
+            g.FillRectangle(shade, 13, walking && !step ? 19 : 20, 3, 2);
+            g.FillRectangle(shell, 2, alarm ? (step ? 13 : 11) : 16, 3, 3);
+            int hand = frame > 0 ? 13 + frame % 2 : alarm ? (step ? 11 : 13) : BtnHot ? 14 : 16;
             g.FillRectangle(shell, 18, hand, 3, 3);
         }
         g.Restore(state);
@@ -181,6 +244,14 @@ sealed class CodexWidget : Widget
             }
         }
         T(g, L.T("Codex usage", "Consumo de Codex"), fTitle, Theme.Text, x, 32);
+        var next = Expression(quota, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        if (next != mood)
+        {
+            mood = next;
+            phase = 0;
+            if (frame < 0) frame = 0;
+            SetPace();
+        }
         Btn = Bot;
         DrawBot(g);
         QuotaBar(g, 65, quota == null ? null : quota.primary, "5 h", Theme.Green);

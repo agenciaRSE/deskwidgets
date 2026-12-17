@@ -4,7 +4,7 @@
 
 Six native desktop widgets for Windows 10/11 in a single light process. No dependencies and no installers: they are compiled with the C# compiler that already ships with .NET Framework 4.8.
 
-**[New in 1.3.1](https://github.com/agenciaRSE/deskwidgets/releases/latest)** · Click the new pixel robot in Codex to refresh usage on this PC.
+**New in 1.3.2** · The [Codex robot](#codex) changes expression as usage rises.
 
 ![Connection, System, Claude and Memory (sample data)](docs/widgets.png)
 
@@ -25,7 +25,11 @@ Toggle the **CPU widget** independently from the tray menu and pin it with the p
 
 ## Codex
 
-Enable it under **System → Visible widgets → Codex**. It starts hidden. The robot blinks and jumps when clicked. With Windows animations disabled, the click still works. It reads local files again without querying your account.
+Enable it under **System → Visible widgets → Codex**. It starts hidden. Click the robot to make it jump and refresh local usage. With Windows animations off, the face still changes and the robot remains clickable.
+
+The robot uses the higher of the active five-hour and weekly usage percentages. It smiles below 40%, focuses at 40%, sweats at 75%, looks alarmed at 90% and sleeps at 100%. It turns grey when neither reading is current.
+
+![Codex robot expressions by usage](docs/codex-moods.png)
 
 Percentages show the share used at the latest Codex reading. The time beside the title identifies that reading. Expired limits wait for a fresh reading.
 
