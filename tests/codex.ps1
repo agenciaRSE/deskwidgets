@@ -47,3 +47,34 @@ try {
     [IO.Directory]::Delete($archive)
     [IO.Directory]::Delete($root)
 }
+
+# Verify the robot hit area and partial paint without opening the user's sessions.
+Add-Type -AssemblyName System.Windows.Forms
+$w = $assembly.CreateInstance('CodexWidget')
+$flags = [Reflection.BindingFlags]'Instance,NonPublic'
+$base = $assembly.GetType('Widget')
+$type = $w.GetType()
+$bitmap = [Drawing.Bitmap]::new($w.Width, $w.Height)
+try {
+
+    $clip = $type.GetProperty('BotClip',$flags).GetValue($w,$null)
+    foreach ($frame in 0,-1,5,10) {
+        $type.GetField('frame',$flags).SetValue($w,$frame)
+        $g = [Drawing.Graphics]::FromImage($bitmap)
+        try {
+            $area = if ($frame -eq 0) { $w.ClientRectangle } else { $clip }
+            $g.SetClip($area)
+            $paint = [Windows.Forms.PaintEventArgs]::new($g,$area)
+            $base.GetMethod('OnPaint',$flags).Invoke($w,@($paint.psobject.BaseObject))
+            $btn = $base.GetField('Btn',$flags).GetValue($w)
+            $pin = $base.GetField('Pin',$flags).GetValue($w)
+            if (!$btn.Contains([single]235,[single]32) -or $btn.IntersectsWith($pin)) { throw 'Robot hit area' }
+            if ($base.GetField('zones',$flags).GetValue($w).Count -ne 1) { throw 'Missing pin after repaint' }
+        } finally { $g.Dispose() }
+    }
+    if ($type.GetField('animation',$flags).GetValue($w).Enabled) { throw 'Hidden animation running' }
+    Write-Host 'OK - Codex robot, blink, jump, pin and hidden timer'
+} finally {
+    $bitmap.Dispose()
+    $w.Dispose()
+}

@@ -4,7 +4,9 @@
 
 Six native desktop widgets for Windows 10/11 in a single light process. No dependencies and no installers: they are compiled with the C# compiler that already ships with .NET Framework 4.8.
 
-![The four widgets on the desktop: Connection, System, Claude and Memory (sample data)](docs/widgets.png)
+**[New in 1.3.1](https://github.com/agenciaRSE/deskwidgets/releases/latest)** · Click the new pixel robot in Codex to refresh usage on this PC.
+
+![Connection, System, Claude and Memory (sample data)](docs/widgets.png)
 
 | Widget | What it shows |
 |---|---|
@@ -15,13 +17,17 @@ Six native desktop widgets for Windows 10/11 in a single light process. No depen
 | **Claude** | Claude Code usage: tokens for today/week/month, cost equivalent at API prices, 14-day chart, and progress bars for the plan's **5-hour** and **weekly** limits. |
 | **Memory** | For when you need to free up RAM: usage and committed memory with a 10 min chart, what takes the most space grouped the way you know it (Chrome, each Claude Code session with its MCPs, Claude Desktop, apps with WebView2, agent-browser browsers, orphaned MCPs), and actions to close it, **pause kDrive** for 30 min / 1 h / 2 h and **turn Chrome extensions off or on**. |
 
+## CPU
+
 Toggle the **CPU widget** independently from the tray menu and pin it with the pushpin. Each bar represents one logical processor. The list groups processes by executable name and samples 1.5 seconds of CPU time every 4 seconds as a share of total capacity. This can differ from overall usage, which accounts for frequency when supported by Windows.
 
 ![CPU widget with sample data](docs/cpu.en.png)
 
-### Codex
+## Codex
 
-Enable it under **System → Visible widgets → Codex**. It starts hidden. Percentages show the share used at the latest Codex reading. The time beside the title identifies that reading. Expired limits wait for a fresh reading.
+Enable it under **System → Visible widgets → Codex**. It starts hidden. The robot blinks and jumps when clicked. With Windows animations disabled, the click still works. It reads local files again without querying your account.
+
+Percentages show the share used at the latest Codex reading. The time beside the title identifies that reading. Expired limits wait for a fresh reading.
 
 While visible, the widget checks usage events in JSONL files under %USERPROFILE%\.codex\sessions and archived_sessions (or CODEX_HOME) every 15 seconds. Totals cover activity recorded on this PC, including other accounts using the same Windows profile. Cached input is part of input. Totals use the counter reported by Codex. Periods follow local calendar days including today. Regular ChatGPT conversations are excluded. This panel needs no API key and sends no conversations to any service.
 
@@ -175,8 +181,9 @@ src\PinGuard.cs     Watches pinned widgets: detects when they fall behind and lo
 src\NetWidget.cs    Connection widget
 src\CpuWidget.cs    CPU, logical processors and process ranking
 src\PcWidget.cs     System widget (+ closing apps, + analysis button)
-src\CodexWidget.cs  Codex UI
-src\CodexUsage.cs   Codex JSONL
+src\CodexWidget.cs  Codex panel and interactive robot
+src\CodexUsage.cs   Incremental JSONL session reader
+src\Updates.cs      Optional automatic updates
 src\ClaudeWidget.cs Claude usage widget
 src\MemWidget.cs    Memory widget (+ kDrive pause, + Chrome extensions)
 src\ChromeTabs.cs   Reads Chrome's task manager (tabs of each process)
@@ -185,7 +192,7 @@ src\FreePanel.cs    "Free up memory" panel (suggestions, progress, result)
 src\Advisor.cs      Analysis with Claude (prompt, JSON schema, closing processes)
 src\Native.cs       P/Invoke (WlanAPI, PDH, ARP, memory, DWM)
 src\Program.cs      Startup, tray, menu, single process
-docs\widgets*.png   README screenshots (English and Spanish)
+docs\*.png          README screenshots (English and Spanish)
 ```
 
 ## License

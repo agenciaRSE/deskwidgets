@@ -11,10 +11,98 @@ sealed class CodexWidget : Widget
     volatile bool scanning, failed;
     int ticks;
 
+    // Idle animation sleeps between blinks. Only the small robot repaints during a jump.
+    readonly System.Windows.Forms.Timer animation = new System.Windows.Forms.Timer();
+    readonly bool motion;
+    int frame;
+    static readonly RectangleF Bot = new RectangleF(210, 4, 50, 56);
+    Rectangle BotClip { get { return Rectangle.Round(new RectangleF(Bot.X * S, Bot.Y * S, Bot.Width * S, Bot.Height * S)); } }
+
     public CodexWidget() : base("codex", 300, 330)
     {
-        VisibleChanged += (sender, args) => ticks = 0;
+        bool on = true;
+        Native.SystemParametersInfo(0x1042 /* SPI_GETCLIENTAREAANIMATION */, 0, ref on, 0);
+        motion = on;
+        VisibleChanged += (sender, args) =>
+        {
+            ticks = frame = 0;
+            animation.Interval = 4000;
+            animation.Enabled = Visible && motion;
+        };
+        animation.Tick += (sender, args) =>
+        {
+            if (frame == 0) frame = -1;
+            else if (frame < 0 || frame >= 10) frame = 0;
+            else frame++;
+            animation.Interval = frame == 0 ? 4000 : frame < 0 ? 150 : 45;
+            Invalidate(BotClip);
+        };
+        Disposed += (sender, args) => animation.Dispose();
     }
+
+    protected override void OnButton()
+    {
+        if (motion)
+        {
+            frame = 1;
+            animation.Interval = 45;
+        }
+        if (!scanning) { ticks = 0; Tick(); }
+    }
+
+    protected override bool DrawPartial(Graphics g, Rectangle clip)
+    {
+        if (clip != BotClip) return false;
+        DrawBot(g);
+        return true;
+    }
+
+    void DrawBot(Graphics g)
+    {
+        var state = g.Save();
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
+        int lift = frame > 0 ? (int)Math.Round(7 * Math.Sin(Math.PI * frame / 11)) : 0;
+        g.TranslateTransform(213, 14 - lift);
+        g.ScaleTransform(2, 2);
+        using (var shell = new SolidBrush(BtnHot ? Color.FromArgb(179, 255, 227) : Color.FromArgb(112, 240, 197)))
+        using (var shade = new SolidBrush(Color.FromArgb(31, 166, 141)))
+        using (var visor = new SolidBrush(Color.FromArgb(9, 43, 47)))
+        using (var light = new SolidBrush(Color.FromArgb(226, 255, 246)))
+        using (var led = new SolidBrush(scanning ? Theme.Amber : Theme.Blue))
+        {
+            // Antenna and stepped case.
+            g.FillRectangle(shade, 10, 2, 2, 3);
+            g.FillRectangle(led, 9, 0, 4, 3);
+            g.FillRectangle(light, 10, 0, 1, 1);
+            g.FillRectangle(shade, 1, 8, 20, 5);
+            g.FillRectangle(shade, 4, 5, 14, 11);
+            g.FillRectangle(shell, 4, 4, 14, 11);
+            g.FillRectangle(shell, 3, 5, 16, 9);
+            g.FillRectangle(light, 5, 4, 7, 1);
+            g.FillRectangle(visor, 5, 7, 12, 6);
+            g.FillRectangle(visor, 6, 6, 10, 8);
+            // Eyes, cheeks and a tiny smile.
+            int eye = frame < 0 ? 1 : 3;
+            g.FillRectangle(light, 7, 11 - eye, 2, eye);
+            g.FillRectangle(light, 13, 11 - eye, 2, eye);
+            g.FillRectangle(shell, 10, 11, 2, 1);
+            g.FillRectangle(shade, 6, 11, 2, 1);
+            g.FillRectangle(shade, 14, 11, 2, 1);
+            // Terminal prompt on the chest and articulated hands.
+            g.FillRectangle(shell, 6, 16, 10, 4);
+            g.FillRectangle(visor, 8, 16, 1, 1);
+            g.FillRectangle(visor, 9, 17, 1, 1);
+            g.FillRectangle(visor, 8, 18, 1, 1);
+            g.FillRectangle(visor, 11, 18, 3, 1);
+            g.FillRectangle(shade, 6, 20, 3, 2);
+            g.FillRectangle(shade, 13, 20, 3, 2);
+            g.FillRectangle(shell, 2, 16, 3, 3);
+            int hand = frame > 0 ? 13 + frame % 2 : BtnHot ? 14 : 16;
+            g.FillRectangle(shell, 18, hand, 3, 3);
+        }
+        g.Restore(state);
+    }
+
 
     static string Home()
     {
@@ -77,14 +165,24 @@ sealed class CodexWidget : Widget
         var s = data;
         var quota = s == null ? null : s.Quota;
         Eyebrow(g, "CHATGPT", x, 14);
-        if (quota != null && !string.IsNullOrEmpty(quota.plan_type))
-            Badge(g, FitText(g, quota.plan_type.ToUpperInvariant(), fSmall, 125), Theme.Green, HeaderRight, 12);
-        T(g, L.T("Codex usage", "Consumo de Codex"), fTitle, Theme.Text, x, 32);
         if (quota != null)
         {
             DateTime stamp = s.AsOf.ToLocalTime();
-            TR(g, (stamp.Date == DateTime.Today ? "" : stamp.ToString("dd/MM") + " ") + L.Time(stamp), fSmall, Theme.Dim, r, 35);
+            string time = (stamp.Date == DateTime.Today ? "" : stamp.ToString("dd/MM") + " ") + L.Time(stamp);
+            TR(g, time, fSmall, Theme.Dim, 205, 14);
+            if (!string.IsNullOrEmpty(quota.plan_type))
+            {
+                float room = Math.Min(90, 205 - TW(g, time, fSmall) - 96);
+                if (room >= 16)
+                {
+                    string plan = FitText(g, quota.plan_type.ToUpperInvariant(), fSmall, room);
+                    Badge(g, plan, Theme.Green, 88 + TW(g, plan, fSmall), 12);
+                }
+            }
         }
+        T(g, L.T("Codex usage", "Consumo de Codex"), fTitle, Theme.Text, x, 32);
+        Btn = Bot;
+        DrawBot(g);
         QuotaBar(g, 65, quota == null ? null : quota.primary, "5 h", Theme.Green);
         QuotaBar(g, 103, quota == null ? null : quota.secondary, L.T("Weekly", "Semanal"), Theme.Blue);
         Line(g, x, 145, 268);

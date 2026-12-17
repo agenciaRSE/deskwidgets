@@ -4,7 +4,9 @@
 
 Seis widgets de escritorio nativos para Windows 10/11 en un único proceso ligero. Sin dependencias ni instaladores: se compilan con el compilador de C# que ya trae .NET Framework 4.8.
 
-![Los cuatro widgets en el escritorio: Conexión, Sistema, Claude y Memoria (datos de ejemplo)](docs/widgets.es.png)
+**[Novedades de la 1.3.1](https://github.com/agenciaRSE/deskwidgets/releases/latest)** · Codex estrena un robot de píxeles. Haz clic en él para volver a leer el consumo de este equipo.
+
+![Conexión, Sistema, Claude y Memoria (datos de ejemplo)](docs/widgets.es.png)
 
 | Widget | Qué muestra |
 |---|---|
@@ -15,13 +17,17 @@ Seis widgets de escritorio nativos para Windows 10/11 en un único proceso liger
 | **Claude** | Consumo de Claude Code: tokens de hoy/semana/mes, coste equivalente a precios API, gráfica de 14 días, y barras de progreso de los límites de **5 h** y **semanal** del plan. |
 | **Memoria** | Para cuando hace falta liberar RAM: uso y memoria comprometida con gráfica de 10 min, lo que más ocupa agrupado como tú lo reconoces (Chrome, cada sesión de Claude Code con sus MCP, Claude Desktop, apps con WebView2, navegadores de agent-browser, MCP huérfanos), y acciones para cerrarlo, **pausar kDrive** 30 min / 1 h / 2 h y **apagar o encender las extensiones de Chrome**. |
 
+## CPU
+
 El **widget de CPU** se puede mostrar y fijar por separado desde el menú y la chincheta. Cada barra representa un procesador lógico. La lista agrupa por nombre de ejecutable y mide tiempo de CPU durante 1,5 s cada 4 s, como porcentaje de la capacidad total. Puede diferir del indicador general, que tiene en cuenta la frecuencia cuando Windows lo permite.
 
 ![Widget de CPU con datos de ejemplo](docs/cpu.es.png)
 
-### Codex
+## Codex
 
-Actívalo en **Sistema → Widgets visibles → Codex**. Está oculto por defecto. Los porcentajes indican el uso consumido en la última lectura de Codex. La hora junto al título indica cuándo se registró. Si el límite caduca, el widget espera otra lectura y evita mostrar un cero ficticio.
+Actívalo en **Sistema → Widgets visibles → Codex**. Está oculto por defecto. El robot parpadea y salta al pulsarlo. Si desactivas las animaciones de Windows, el clic sigue funcionando.
+
+Los porcentajes muestran cuánto has consumido de cada límite. La hora de la cabecera corresponde al último registro de Codex. Pulsar el robot vuelve a leer los archivos locales sin hacer una consulta a tu cuenta. Si el límite caduca, el widget espera otra lectura y evita mostrar un cero ficticio.
 
 Mientras está visible, revisa cada 15 segundos los eventos de consumo de los archivos JSONL en %USERPROFILE%\.codex\sessions y archived_sessions (o CODEX_HOME). Solo suma la actividad registrada en este equipo, incluida la de otras cuentas del mismo perfil de Windows. La entrada en caché forma parte de la entrada. El total se toma del contador que registra Codex. Los periodos siguen los días locales e incluyen hoy. Las conversaciones normales de ChatGPT quedan fuera. Este panel no necesita claves ni envía conversaciones a ningún servicio.
 
@@ -175,8 +181,9 @@ src\PinGuard.cs    Vigila los widgets fijados: detecta si quedan detrás y regis
 src\NetWidget.cs   Widget de conexión
 src\CpuWidget.cs    CPU, carga por procesador y procesos
 src\PcWidget.cs    Widget de sistema (+ cerrar apps, + botón de análisis)
-src\CodexWidget.cs  Codex UI
-src\CodexUsage.cs   Codex JSONL
+src\CodexWidget.cs  Panel de Codex y robot interactivo
+src\CodexUsage.cs   Lectura incremental de sesiones JSONL
+src\Updates.cs      Actualizaciones automáticas opcionales
 src\ClaudeWidget.cs Widget de consumo de Claude
 src\MemWidget.cs   Widget de memoria (+ pausa de kDrive, + extensiones de Chrome)
 src\ChromeTabs.cs  Lee el administrador de tareas de Chrome (pestañas de cada proceso)
@@ -185,7 +192,7 @@ src\FreePanel.cs   Panel «Liberar memoria» (sugerencias, progreso, resultado)
 src\Advisor.cs     Análisis con Claude (prompt, esquema JSON, cierre de procesos)
 src\Native.cs      P/Invoke (WlanAPI, PDH, ARP, memoria, DWM)
 src\Program.cs     Arranque, bandeja, menú, un único proceso
-docs\widgets*.png  Capturas del README (inglés y español)
+docs\*.png         Capturas del README (inglés y español)
 ```
 
 ## Licencia
