@@ -216,6 +216,52 @@ static class Procs
         }).ToList();
     }
 
+    // Capture only visible, unowned windows on this desktop. A save prompt may
+    // stay open indefinitely. Never escalate a widget click to a forced kill.
+    static Dictionary<IntPtr, int> AppWindows(string name)
+    {
+        var windows = new Dictionary<IntPtr, int>();
+        if (!CanClose(name)) return windows;
+        var ids = new HashSet<int>(MemScan.List().Where(p =>
+            string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)).Select(p => p.Pid));
+        MemNative.EnumWindows((h, l) =>
+        {
+            int pid;
+            MemNative.GetWindowThreadProcessId(h, out pid);
+            if (ids.Contains(pid) && MemNative.IsWindowVisible(h) && MemNative.GetWindow(h, 4) == IntPtr.Zero)
+                windows[h] = pid;
+            return true;
+        }, IntPtr.Zero);
+        return windows;
+    }
+
+    public static bool AskCloseWindows(Form owner, string name)
+    {
+        if (!CanClose(name)) return false;
+        var targets = AppWindows(name);
+        if (targets.Count > 0)
+        {
+            string question = L.T("Request that “" + name + "” close its windows (" + targets.Count + ")?\n\nSave your work first. The app can remain open in the background.",
+                "¿Pedir a «" + name + "» que cierre sus ventanas (" + targets.Count + ")?\n\nGuarda tus cambios antes. La aplicación puede seguir en segundo plano.");
+            if (MessageBox.Show(owner, question, "DeskWidgets", MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return false;
+
+            var current = AppWindows(name);
+            int sent = 0;
+            foreach (var target in targets)
+            {
+                int pid;
+                if (current.TryGetValue(target.Key, out pid) && pid == target.Value &&
+                    MemNative.PostMessage(target.Key, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero)) sent++;
+            }
+            if (sent == targets.Count) return true;
+        }
+        MessageBox.Show(owner, L.T("Some windows are no longer available or could not be closed.",
+            "Algunas ventanas ya no están disponibles o no se han podido cerrar."),
+            "DeskWidgets", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        return false;
+    }
+
     // Closes every instance of an app in the user's session: windowed ones politely first.
     public static int Close(string name)
     {

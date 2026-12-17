@@ -129,6 +129,13 @@ abstract class Widget : Form
         VisibleChanged += (sender, args) => timer.Enabled = Visible;
     }
 
+    public void ToggleVisibility()
+    {
+        if (Visible) Hide(); else Show();
+        Settings.SetBool(id + ".visible", Visible);
+        Settings.Save();
+    }
+
     public void PlaceDefault(int x, int y) { if (!hasPos) Location = new Point(x, y); }
 
     // Pinned = above every window, to keep an eye on it while you work; otherwise it sits on the desktop.

@@ -118,9 +118,14 @@ sealed class CpuWidget : Widget
         {
             float y = 265 + 24 * i;
             double pct = (double)top[i]["cpu_pct"];
-            T(g, FitText(g, (string)top[i]["name"], fText, 136), fText, Theme.Text, x, y);
-            Bar(g, 158, y + 6, 70, 5, pct / 100, Theme.Blue);
-            TR(g, pct.ToString("0.0") + (L.Es ? " %" : "%"), fSmall, Theme.Text, r, y + 1);
+            string name = (string)top[i]["name"];
+            bool canClose = (bool)top[i]["closable"] && (bool)top[i]["has_window"];
+            T(g, FitText(g, name, fText, 104), fText, Theme.Text, x, y);
+            Bar(g, 124, y + 6, 40, 5, pct / 100, Theme.Blue);
+            TR(g, pct.ToString("0.0") + (L.Es ? " %" : "%"), fSmall, Theme.Text, r - 66, y + 1);
+            if (canClose)
+                ActionPill(g, new RectangleF(r - 58, y - 2, 58, 21), L.T("Close", "Cerrar"), Theme.Red,
+                    () => { if (Procs.AskCloseWindows(this, name)) ticks = 0; });
         }
     }
 }

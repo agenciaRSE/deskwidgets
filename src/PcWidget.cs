@@ -30,7 +30,7 @@ sealed class PcWidget : Widget
     List<Off> offenders = new List<Off>();
     volatile bool sampling, sizing;
 
-    public PcWidget() : base("pc", 300, 406 + FixedDrives().Length * 22)
+    public PcWidget() : base("pc", 300, 470 + FixedDrives().Length * 22)
     {
         cGpu = pdh.Add(@"\GPU Engine(*engtype_3D)\Utilization Percentage");
         // Per disk, not _Total: a busy HDD next to two idle disks would show a third of its load.
@@ -189,18 +189,41 @@ sealed class PcWidget : Widget
             T(g, FitText(g, o.Name, fText, w - 74 - TW(g, use, fSmall)), fText, Theme.Text, x, y);
             TR(g, use, fSmall, Theme.Dim, r - 66, y + 1);
             string name = o.Name;
-            ActionPill(g, new RectangleF(r - 58, y - 1, 58, 20), L.T("Close", "Cerrar"), Theme.Red, () => AskClose(name));
+            ActionPill(g, new RectangleF(r - 58, y - 1, 58, 20), L.T("Close", "Cerrar"), Theme.Red, () => { if (Procs.AskCloseWindows(this, name)) SampleOffenders(true); });
         }
 
         Button(g, new RectangleF(x, y + 4, w, 30), L.T("✦  Analyze with Claude", "✦  Analizar con Claude"), true);
+
+        y += 46;
+        Eyebrow(g, L.T("VISIBLE WIDGETS", "WIDGETS VISIBLES"), x, y);
+        float left = x;
+        for (int i = 0; i < switches.Count; i++)
+        {
+            var item = switches[i];
+            var target = item.Value;
+            bool on = target.Visible;
+            float width = i < 2 ? 53 : 72;
+            var rect = new RectangleF(left, y + 18, width, 30);
+            Zone(rect, target.ToggleVisibility);
+            Fill(g, rect, 7, IsHot(rect) ? Theme.Hot : on ? Color.FromArgb(42, Theme.Blue) : Theme.Track);
+            var color = on ? Theme.Blue : Theme.Dim;
+            using (var pen = new Pen(color, 1.5f))
+            {
+                float cy = rect.Y + 15;
+                g.DrawEllipse(pen, left + 7, cy - 4, 8, 8);
+                if (on) using (var brush = new SolidBrush(color)) g.FillEllipse(brush, left + 9, cy - 2, 4, 4);
+            }
+            T(g, item.Key, fSmall, on ? Theme.Text : Theme.Dim, left + 20, rect.Y + 7);
+            left += width + 6;
+        }
     }
 
-    void AskClose(string name)
+    readonly List<KeyValuePair<string, Widget>> switches = new List<KeyValuePair<string, Widget>>();
+
+    public void AddSwitch(string label, Widget target)
     {
-        var ans = MessageBox.Show(this, L.T("Close all windows of “" + name + "”?\n\nYou will be asked to save any unsaved changes.", "¿Cerrar todas las ventanas de «" + name + "»?\n\nSe pedirá guardar si hay cambios sin guardar."),
-            "DeskWidgets", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
-        if (ans != DialogResult.Yes) return;
-        ThreadPool.QueueUserWorkItem(_ => { try { Procs.Close(name); } catch { } SampleOffenders(true); });
+        switches.Add(new KeyValuePair<string, Widget>(label, target));
+        target.VisibleChanged += (sender, args) => Invalidate();
     }
 
     public event EventHandler Analyze;

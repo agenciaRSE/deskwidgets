@@ -58,6 +58,10 @@ static class Program
             PlaceFree(cl, wa, net, pc, mem);
             PlaceFree(cpu, wa, net, pc, mem, cl);
 
+            pc.AddSwitch(L.T("Net", "Red"), net);
+            pc.AddSwitch("CPU", cpu);
+            pc.AddSwitch("Claude", cl);
+            pc.AddSwitch(L.T("Memory", "Memoria"), mem);
             pc.Analyze += (s, e) => ShowAdvisor();
             var menu = BuildMenu();
             net.ContextMenuStrip = pc.ContextMenuStrip = cpu.ContextMenuStrip = cl.ContextMenuStrip = mem.ContextMenuStrip = menu;
@@ -97,11 +101,11 @@ static class Program
         iFree.Click += (s, e) => mem.ShowFreePanel();
         var iAlert = new ToolStripMenuItem(L.T("Alert when memory goes over 85%", "Avisar si la memoria pasa del 85 %"));
         iAlert.Click += (s, e) => MemWidget.AlertsOn = !MemWidget.AlertsOn;
-        iNet.Click += (s, e) => Toggle(net, "net");
-        iPc.Click += (s, e) => Toggle(pc, "pc");
-        iCpu.Click += (s, e) => Toggle(cpu, "cpu");
-        iCl.Click += (s, e) => Toggle(cl, "claude");
-        iMem.Click += (s, e) => Toggle(mem, "mem");
+        iNet.Click += (s, e) => net.ToggleVisibility();
+        iPc.Click += (s, e) => pc.ToggleVisibility();
+        iCpu.Click += (s, e) => cpu.ToggleVisibility();
+        iCl.Click += (s, e) => cl.ToggleVisibility();
+        iMem.Click += (s, e) => mem.ToggleVisibility();
         iTop.Click += (s, e) =>
         {
             bool v = !(net.Pinned && pc.Pinned && cpu.Pinned && cl.Pinned && mem.Pinned);
@@ -171,13 +175,6 @@ static class Program
         Settings.SetBool("cpu.visible", true);
         Settings.SetBool("claude.visible", true);
         Settings.SetBool("mem.visible", true);
-        Settings.Save();
-    }
-
-    static void Toggle(Form f, string id)
-    {
-        if (f.Visible) f.Hide(); else f.Show();
-        Settings.SetBool(id + ".visible", f.Visible);
         Settings.Save();
     }
 
