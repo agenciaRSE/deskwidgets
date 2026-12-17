@@ -1,7 +1,7 @@
 ﻿# Per-user install (no admin): builds, copies to %LOCALAPPDATA%\Programs\DeskWidgets,
 # adds a Start menu shortcut, starts with Windows and launches it.
 # Uninstall: .\install.ps1 -Uninstall
-param([switch]$Uninstall)
+param([switch]$Uninstall, [switch]$AutoUpdate)
 $ErrorActionPreference = 'Stop'
 
 # Same language rule as the app (src\Lang.cs): Spanish on a Spanish, Catalan, Galician or Basque Windows.
@@ -55,5 +55,14 @@ foreach ($lnk in $lnks) {
 }
 
 Set-ItemProperty -Path $run -Name DeskWidgets -Value "`"$conhost`" $hostArgs"
+# Only opt in explicitly. A regular upgrade preserves the user's choice.
+if ($AutoUpdate) {
+    $settingsDir = Join-Path $env:APPDATA 'DeskWidgets'
+    New-Item -ItemType Directory -Force $settingsDir | Out-Null
+    $ini = Join-Path $settingsDir 'settings.ini'
+    $lines = @()
+    if (Test-Path $ini) { $lines = @([IO.File]::ReadAllLines($ini) | Where-Object { $_ -notmatch '^updates\.auto=' }) }
+    [IO.File]::WriteAllLines($ini, [string[]]($lines + 'updates.auto=1'))
+}
 Start-Process $conhost $hostArgs -WindowStyle Hidden
 Write-Host (T "Installed in $dir (starts with Windows)." "Instalado en $dir (inicia con Windows).")

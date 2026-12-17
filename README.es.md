@@ -83,6 +83,14 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1                 # compila D
 powershell -Sta -ExecutionPolicy Bypass -File .\DeskWidgets.ps1      # lo ejecuta
 ```
 
+## Actualizaciones automáticas
+
+Haz clic derecho en cualquier widget o en el icono de la bandeja y marca **Actualizar automáticamente**. Vuelve a pulsar para desactivarlo. La opción viene desactivada y se recuerda por usuario. También se puede activar al instalar con el parámetro -AutoUpdate.
+
+Con DeskWidgets abierto, la primera comprobación llega a los 30 segundos y se repite cada hora. Solo se instalan versiones estables más recientes de [GitHub](https://github.com/agenciaRSE/deskwidgets/releases/latest). Al activarlo autorizas la descarga y ejecución de código publicado por este repositorio. DeskWidgets comprueba el tamaño, SHA-256, nombre y versión de la DLL. Los widgets se reinician conservando sus ajustes. Si el proceso nuevo falla durante el primer minuto, el supervisor intenta restaurar la versión anterior y omite la fallida. Los errores se guardan en %APPDATA%\DeskWidgets\error.log.
+
+Quienes tengan una versión anterior a 1.2.0 deben instalar esta versión una vez desde el ZIP del código fuente. La opción solo está disponible en instalaciones con install.ps1.
+
 ## Smart App Control
 
 Smart App Control (Windows 11) bloquea los ejecutables sin firmar, **aunque los hayas compilado tú**. Por eso la app no es un `.exe`: se compila como `DeskWidgets.dll` y la abre `DeskWidgets.ps1`, que carga el ensamblado en memoria dentro de `powershell.exe` (firmado por Microsoft).

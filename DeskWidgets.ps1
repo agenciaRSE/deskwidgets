@@ -12,8 +12,10 @@ function Write-Log($text) {
 
 if ($Child) {
     try {
+        [AppDomain]::CurrentDomain.SetData("DeskWidgets.Home", $PSScriptRoot)
         $asm = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'DeskWidgets.dll')))
         [void]$asm.EntryPoint.Invoke($null, $null)
+        if ([AppDomain]::CurrentDomain.GetData("DeskWidgets.Restart")) { exit 42 }
         exit 0
     } catch {
         # Hidden window: without this a startup failure (e.g. right after login) vanishes without a trace.
@@ -25,6 +27,7 @@ if ($Child) {
 
 # Exit code 0 = the user quit, or another instance was already running. Anything else is a crash or an
 # outside kill; the code tells which (0xE0434352 .NET exception, 0xC0000005 access violation, 1 = see above).
+$trial = $false
 $crashes = @()
 while ($true) {
     $started = Get-Date
@@ -36,6 +39,21 @@ while ($true) {
     $p = [Diagnostics.Process]::Start($si)
     $p.WaitForExit()
     if ($p.ExitCode -eq 0) { break }
+    if ($p.ExitCode -eq 42) {
+        # The app has verified and atomically replaced its own DLL.
+        $trial = $true
+        continue
+    }
+    if ($trial -and ((Get-Date) - $started).TotalSeconds -lt 60) {
+        $dll = Join-Path $PSScriptRoot 'DeskWidgets.dll'
+        try {
+            $failed = [System.Reflection.AssemblyName]::GetAssemblyName($dll).Version.ToString()
+            [IO.File]::Replace("$dll.previous", $dll, "$dll.failed")
+            [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'failed.version'), $failed)
+            Write-Log "Update $failed failed at startup, restored the previous version"
+        } catch { Write-Log "Rollback failed: $_" }
+    }
+    $trial = $false
     $mins = [int]((Get-Date) - $started).TotalMinutes
     Write-Log ("widgets ended after {0} min, exit code 0x{1:X8}; restarting" -f $mins, $p.ExitCode)
     # Give up if it keeps dying: 5 crashes within an hour means restarting will not help.

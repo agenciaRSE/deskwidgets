@@ -80,6 +80,13 @@ static class Program
             if (Settings.Bool("claude.visible", true)) cl.Show();
             if (Settings.Bool("mem.visible", true)) mem.Show();
             PinGuard.Start(() => { foreach (var w in new Widget[] { net, pc, cpu, cl, mem }) w.GuardPin(); });
+            Updates.Start(ui, () =>
+            {
+                Settings.Save();
+                tray.Visible = false;
+                AppDomain.CurrentDomain.SetData("DeskWidgets.Restart", true);
+                Application.ExitThread();
+            }, Log);
             Application.Run();
         }
     }
@@ -94,6 +101,13 @@ static class Program
         var iMem = new ToolStripMenuItem(L.T("Memory widget", "Widget de memoria"));
         var iTop = new ToolStripMenuItem(L.T("Pin all above other windows", "Fijar todos encima de las ventanas"));
         var iRun = new ToolStripMenuItem(L.T("Start with Windows", "Iniciar con Windows"));
+        var iUpdates = new ToolStripMenuItem(L.T("Update automatically", "Actualizar automáticamente"))
+        {
+            Enabled = Updates.Installed,
+            ToolTipText = Updates.Installed ? L.T("Stable releases from GitHub · v", "Versiones estables de GitHub · v") + Updates.Current.ToString(3)
+                : L.T("Run install.ps1 first", "Ejecuta install.ps1 primero")
+        };
+        iUpdates.Click += (s, e) => Updates.Toggle();
         var iExit = new ToolStripMenuItem(L.T("Exit", "Salir"));
         var iAi = new ToolStripMenuItem(L.T("Analyze with Claude…", "Analizar con Claude…")) { Font = new Font(m.Font, FontStyle.Bold) };
         iAi.Click += (s, e) => ShowAdvisor();
@@ -113,7 +127,7 @@ static class Program
         };
         iRun.Click += (s, e) => SetAutostart(!IsAutostart());
         iExit.Click += (s, e) => { mem.OnExit(); tray.Visible = false; Settings.Save(); Application.Exit(); };
-        m.Items.AddRange(new ToolStripItem[] { iAi, iFree, new ToolStripSeparator(), iNet, iPc, iCpu, iCl, iMem, new ToolStripSeparator(), iTop, iRun, iAlert, new ToolStripSeparator(), iExit });
+        m.Items.AddRange(new ToolStripItem[] { iAi, iFree, new ToolStripSeparator(), iNet, iPc, iCpu, iCl, iMem, new ToolStripSeparator(), iTop, iRun, iUpdates, iAlert, new ToolStripSeparator(), iExit });
         m.Opening += (s, e) =>
         {
             iNet.Checked = net.Visible;
@@ -122,6 +136,7 @@ static class Program
             iCl.Checked = cl.Visible;
             iMem.Checked = mem.Visible;
             iTop.Checked = net.Pinned && pc.Pinned && cpu.Pinned && cl.Pinned && mem.Pinned;
+            iUpdates.Checked = Updates.Enabled;
             iRun.Checked = IsAutostart();
             iAlert.Checked = MemWidget.AlertsOn;
         };
