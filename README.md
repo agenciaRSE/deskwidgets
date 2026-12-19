@@ -6,7 +6,9 @@ Six native desktop widgets for Windows 10/11 in a single light process. No depen
 
 **New in 1.3.3** · The [Codex widget](#codex) adapts to your plan. With one limit, it shows a single bar, the percentage left and the reset time.
 
-![Connection, System, Claude and Memory (sample data)](docs/widgets.png)
+*Preview of the new design with sample data.*
+
+![All six DeskWidgets panels in three columns](docs/widgets.png)
 
 | Widget | What it shows |
 |---|---|

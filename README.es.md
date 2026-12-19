@@ -6,7 +6,9 @@ Seis widgets de escritorio nativos para Windows 10/11 en un único proceso liger
 
 **Novedades de la 1.3.3** · El [widget de Codex](#codex) se adapta a los límites del plan. Si solo hay uno, muestra el porcentaje disponible y la hora de reinicio junto a una única barra.
 
-![Conexión, Sistema, Claude y Memoria (datos de ejemplo)](docs/widgets.es.png)
+*Vista previa del nuevo diseño con datos de ejemplo.*
+
+![Los seis widgets de DeskWidgets en tres columnas](docs/widgets.es.png)
 
 | Widget | Qué muestra |
 |---|---|
