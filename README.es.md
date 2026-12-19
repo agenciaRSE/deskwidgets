@@ -4,7 +4,7 @@
 
 Seis widgets de escritorio nativos para Windows 10/11 en un único proceso ligero. Sin dependencias ni instaladores: se compilan con el compilador de C# que ya trae .NET Framework 4.8.
 
-**Novedades de la [1.4.0](https://github.com/agenciaRSE/deskwidgets/releases/tag/v1.4.0)** · Los seis widgets estrenan diseño. Desde **Sistema → Ordenar** puedes colocar los paneles visibles en columnas. Sistema y Memoria distinguen la RAM instalada de la que puede usar Windows.
+**Novedades de la [1.5.0](https://github.com/agenciaRSE/deskwidgets/releases/tag/v1.5.0)** · [Ordenar widgets](#ordenar-widgets) permite elegir una posición, ver cómo quedará y repartir los paneles entre varios monitores.
 
 *Vista previa del nuevo diseño con datos de ejemplo.*
 
@@ -18,6 +18,19 @@ Seis widgets de escritorio nativos para Windows 10/11 en un único proceso liger
 | **Codex** | Límites de Codex del plan de ChatGPT, próxima renovación de cada límite, tokens locales de hoy, 7 y 30 días y gráfica de 14 días. |
 | **Claude** | Consumo de Claude Code: tokens de hoy/semana/mes, coste equivalente a precios API, gráfica de 14 días, y barras de progreso de los límites de **5 h** y **semanal** del plan. |
 | **Memoria** | Para cuando hace falta liberar RAM: uso y memoria comprometida con gráfica de 10 min, lo que más ocupa agrupado como tú lo reconoces (Chrome, cada sesión de Claude Code con sus MCP, Claude Desktop, apps con WebView2, navegadores de agent-browser, MCP huérfanos), y acciones para cerrarlo, **pausar kDrive** 30 min / 1 h / 2 h y **apagar o encender las extensiones de Chrome**. |
+
+## Ordenar widgets
+
+Pulsa **Ordenar** en **Sistema** o abre **Ordenar widgets…** con el botón derecho en el icono de DeskWidgets de la bandeja de Windows. La segunda opción también funciona si el panel Sistema está oculto.
+
+![Selector de pantalla y cuatro posiciones de los widgets](docs/arrange.es.png)
+
+1. Si tienes varios monitores, elige una pantalla o **Todas**. Las miniaturas usan los colores y tamaños de tus widgets visibles. Cambiar de pantalla solo actualiza la vista previa.
+2. Pulsa **Izquierda** o **Derecha** para agruparlos en columnas junto a ese borde, **Centro** para centrar el conjunto o **Repartidos** para separarlos a lo ancho y alto de la pantalla.
+
+El cambio se aplica con un clic. **Deshacer** recupera las posiciones y tamaños anteriores. También puedes usar las flechas y **Enter** en el selector, **Ctrl+Z** para deshacer o **Esc** para cerrar sin mover nada.
+
+La distribución se guarda y se adapta al espacio disponible en cada pantalla. Al arrastrar un widget vuelves a la colocación manual. Si un monitor se desconecta y deja algún widget fuera del escritorio, DeskWidgets vuelve a colocar los paneles visibles dentro de la pantalla.
 
 ## CPU
 
@@ -122,7 +135,7 @@ Smart App Control (Windows 11) bloquea los ejecutables sin firmar, **aunque los 
 ## Uso
 
 - Arrastra un widget para moverlo. La posición se guarda en `%APPDATA%\DeskWidgets\settings.ini`.
-- Pulsa **Ordenar** en **Sistema** para colocar los widgets visibles en ese monitor, empezando por la esquina superior derecha. Si hace falta, se reduce su tamaño para que quepan. Tienes 12 segundos para pulsar **Deshacer** y recuperar el tamaño y la posición anteriores.
+- Pulsa **[Ordenar](#ordenar-widgets)** en **Sistema** para elegir la posición y la pantalla de los widgets visibles.
 - La chincheta de la esquina superior derecha fija ese widget por encima de cualquier ventana, para seguirlo mientras trabajas; otro clic lo devuelve al escritorio. Se recuerda por widget.
   - Si Windows u otra app deja un widget fijado por detrás de ventanas normales, vuelve solo al frente sin quitarte el foco. Lo comprueba al cambiar de ventana, cuando algo cambia su orden y cada segundo. Si algo lo baja una y otra vez, pasa a intentarlo cada 30 s. No compite con otras ventanas que también estén «siempre encima».
   - Cada caso queda en `%APPDATA%\DeskWidgets\pin.log` (máx. unos 2 × 256 KB): qué falló, qué lo tapaba, la app activa y la anterior, el último cambio de orden y el último evento del sistema (suspensión, bloqueo, pantallas, Explorer). Al soltar la chincheta también se anota qué tapaba el widget. Windows no dice qué proceso cambió el orden, solo si vino de fuera. Guarda nombres de procesos y clases de ventana, nunca títulos.

@@ -82,7 +82,7 @@ abstract class Widget : Form
     int zoom;
     protected readonly Font fTitle, fBig, fText, fSmall, fNumber;
     readonly Font fHeader, fLabel;
-    protected readonly Color Accent;
+    public readonly Color Accent;
     Bitmap background;
     LayeredSurface surface;
     bool layered = true, windowPaint;
@@ -134,11 +134,12 @@ abstract class Widget : Form
 
         int x, y;
         if (int.TryParse(Settings.Get(id + ".x"), out x) && int.TryParse(Settings.Get(id + ".y"), out y)
-            && Screen.AllScreens.Any(s => s.WorkingArea.Contains(x + 20, y + 20)))
+            && Screen.AllScreens.Any(s => WidgetLayout.Reachable(s.WorkingArea, new Rectangle(x, y, Width, Height))))
         {
             Location = new Point(x, y);
             hasPos = true;
         }
+        else LostPosition = Settings.Get(id + ".x") != null;
 
         timer.Interval = 1000;
         timer.Tick += (s, e) => { GuardPin(); if (Visible) { Tick(); RefreshPanel(); } };
@@ -158,27 +159,12 @@ abstract class Widget : Form
 
     public void PlaceDefault(int x, int y) { if (!hasPos) Location = new Point(x, y); }
 
-    // Only the explicit Arrange action moves saved windows. Return a short-lived
-    // undo operation so the user's previous layout can be recovered in one click.
-    public static Action ArrangeVisible(Rectangle area, params Widget[] order)
-    {
-        var visible = order.Where(w => w.Visible).ToArray();
-        if (visible.Length == 0) return null;
-        int percent;
-        var plan = WidgetLayout.Plan(area, visible.Select(w => w.logicalSize).ToArray(), visible[0].dpiScale, out percent);
-        if (plan == null) return null;
-        var original = visible.Select(w => new { w.Location, w.zoom }).ToArray();
-        for (int i = 0; i < visible.Length; i++) visible[i].PlaceAt(plan[i].Location, percent);
-        Settings.Save();
-        return () =>
-        {
-            for (int i = 0; i < visible.Length; i++)
-                if (visible[i].Visible) visible[i].PlaceAt(original[i].Location, original[i].zoom);
-            Settings.Save();
-        };
-    }
+    public Size LayoutSize { get { return logicalSize; } }
+    public int Zoom { get { return zoom; } }
+    public float DesktopScale { get { return dpiScale; } }
+    public bool LostPosition { get; private set; }
 
-    void PlaceAt(Point location, int percent)
+    internal void PlaceAt(Point location, int percent)
     {
         if (percent != zoom)
         {
@@ -387,7 +373,7 @@ abstract class Widget : Form
 
     // Layered windows can retain their first frame indefinitely if Windows
     // coalesces or suppresses WM_PAINT. Submit each UI update explicitly.
-    protected void RefreshPanel() { RefreshPanel(ClientRectangle); }
+    protected internal void RefreshPanel() { RefreshPanel(ClientRectangle); }
 
     protected void RefreshPanel(Rectangle clip)
     {

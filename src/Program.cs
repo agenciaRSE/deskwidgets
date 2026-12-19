@@ -67,7 +67,7 @@ static class Program
             pc.AddSwitch("Claude", cl);
             pc.AddSwitch(L.T("Memory", "Memoria"), mem);
             pc.Analyze += (s, e) => ShowAdvisor();
-            pc.ArrangeOnScreen = () => Widget.ArrangeVisible(Screen.FromControl(pc).WorkingArea, net, pc, mem, cpu, codex, cl);
+            pc.Layouts = new ArrangeController(pc, net, pc, mem, cpu, codex, cl);
             var menu = BuildMenu();
             net.ContextMenuStrip = pc.ContextMenuStrip = cpu.ContextMenuStrip = cl.ContextMenuStrip = codex.ContextMenuStrip = mem.ContextMenuStrip = menu;
             tray = new NotifyIcon { Icon = MakeIcon(), Text = AppName, ContextMenuStrip = menu, Visible = true };
@@ -93,7 +93,11 @@ static class Program
                 AppDomain.CurrentDomain.SetData("DeskWidgets.Restart", true);
                 Application.ExitThread();
             }, Log);
-            Application.Run();
+            using (pc.Layouts)
+            {
+                pc.Layouts.Start();
+                Application.Run();
+            }
         }
     }
 
@@ -106,6 +110,11 @@ static class Program
         var iCodex = new ToolStripMenuItem(L.T("Codex widget", "Widget de Codex"));
         var iCl = new ToolStripMenuItem(L.T("Claude widget", "Widget de Claude"));
         var iMem = new ToolStripMenuItem(L.T("Memory widget", "Widget de memoria"));
+        var iArrange = new ToolStripMenuItem(L.T("Arrange widgets…", "Ordenar widgets…"));
+        iArrange.Click += (s, e) => {
+            var anchor = new Rectangle(Cursor.Position, new Size(1, 1));
+            pc.BeginInvoke((Action)(() => pc.Layouts.Open(anchor)));
+        };
         var iTop = new ToolStripMenuItem(L.T("Pin all above other windows", "Fijar todos encima de las ventanas"));
         var iRun = new ToolStripMenuItem(L.T("Start with Windows", "Iniciar con Windows"));
         var iUpdates = new ToolStripMenuItem(L.T("Update automatically", "Actualizar automáticamente"))
@@ -135,7 +144,7 @@ static class Program
         };
         iRun.Click += (s, e) => SetAutostart(!IsAutostart());
         iExit.Click += (s, e) => { mem.OnExit(); tray.Visible = false; Settings.Save(); Application.Exit(); };
-        m.Items.AddRange(new ToolStripItem[] { iAi, iFree, new ToolStripSeparator(), iNet, iPc, iCpu, iCodex, iCl, iMem, new ToolStripSeparator(), iTop, iRun, iUpdates, iAlert, new ToolStripSeparator(), iExit });
+        m.Items.AddRange(new ToolStripItem[] { iAi, iFree, new ToolStripSeparator(), iNet, iPc, iCpu, iCodex, iCl, iMem, new ToolStripSeparator(), iArrange, iTop, iRun, iUpdates, iAlert, new ToolStripSeparator(), iExit });
         m.Opening += (s, e) =>
         {
             iNet.Checked = net.Visible;
@@ -144,6 +153,7 @@ static class Program
             iCodex.Checked = codex.Visible;
             iCl.Checked = cl.Visible;
             iMem.Checked = mem.Visible;
+            iArrange.Enabled = pc.Layouts.HasVisible;
             iTop.Checked = net.Pinned && pc.Pinned && cpu.Pinned && codex.Pinned && cl.Pinned && mem.Pinned;
             iUpdates.Checked = Updates.Enabled;
             iRun.Checked = IsAutostart();
@@ -194,6 +204,7 @@ static class Program
             w.Show();
             w.Activate();
         }
+        pc.Layouts.Restore(false);
         Settings.SetBool("net.visible", true);
         Settings.SetBool("pc.visible", true);
         Settings.SetBool("cpu.visible", true);

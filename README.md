@@ -4,7 +4,7 @@
 
 Six native desktop widgets for Windows 10/11 in a single light process. No dependencies and no installers: they are compiled with the C# compiler that already ships with .NET Framework 4.8.
 
-**New in [1.4.0](https://github.com/agenciaRSE/deskwidgets/releases/tag/v1.4.0)** · All six widgets have a new design. Use **System → Arrange** to fit the visible panels into columns. System and Memory distinguish installed RAM from the amount available to Windows.
+**New in [1.5.0](https://github.com/agenciaRSE/deskwidgets/releases/tag/v1.5.0)** · [Arrange widgets](#arrange-widgets) lets you preview a layout, choose a position and spread panels across displays.
 
 *Preview of the new design with sample data.*
 
@@ -18,6 +18,19 @@ Six native desktop widgets for Windows 10/11 in a single light process. No depen
 | **Codex** | Codex limits for the ChatGPT plan, reset times, local token totals for today, 7 and 30 days and a 14-day chart. |
 | **Claude** | Claude Code usage: tokens for today/week/month, cost equivalent at API prices, 14-day chart, and progress bars for the plan's **5-hour** and **weekly** limits. |
 | **Memory** | For when you need to free up RAM: usage and committed memory with a 10 min chart, what takes the most space grouped the way you know it (Chrome, each Claude Code session with its MCPs, Claude Desktop, apps with WebView2, agent-browser browsers, orphaned MCPs), and actions to close it, **pause kDrive** for 30 min / 1 h / 2 h and **turn Chrome extensions off or on**. |
+
+## Arrange widgets
+
+Click **Arrange** in **System** or right-click the DeskWidgets tray icon and choose **Arrange widgets…**. The tray option works even when the System panel is hidden.
+
+![Display selector and four widget layout previews](docs/arrange.en.png)
+
+1. If you have more than one monitor, pick a display or **All**. The previews use the colors and sizes of your visible widgets. Switching displays only updates the preview.
+2. Click **Left** or **Right** to group panels in columns along that edge, **Center** to center the group or **Spread out** to distribute panels across the display.
+
+One click applies the layout. **Undo** restores the previous positions and sizes. You can also use the arrow keys and **Enter** in the picker, **Ctrl+Z** to undo or **Esc** to close without moving anything.
+
+DeskWidgets remembers the layout and adapts it to each display's work area. Drag any widget to return to manual placement. If disconnecting a monitor leaves widgets outside the desktop, DeskWidgets brings the visible panels back on screen.
 
 ## CPU
 
@@ -122,7 +135,7 @@ Smart App Control (Windows 11) blocks unsigned executables, **even if you compil
 ## Usage
 
 - Drag a widget to move it. The position is saved in `%APPDATA%\DeskWidgets\settings.ini`.
-- Click **Arrange** in **System** to place visible widgets on that monitor, starting in the top right corner. The panels shrink if needed to fit. Click **Undo** within 12 seconds to restore their previous size and position.
+- Click **[Arrange](#arrange-widgets)** in **System** to choose a position and display for visible widgets.
 - The pin in the top-right corner keeps that widget above every window, so you can watch it while you work; another click sends it back to the desktop. It is remembered per widget.
   - If Windows or another app leaves a pinned widget behind normal windows, it comes back to the front by itself without taking your focus. It checks when you switch windows, when something changes its order and every second. If something keeps pushing it down, it tries only every 30 s. It does not compete with other windows that are also "always on top".
   - Each case is recorded in `%APPDATA%\DeskWidgets\pin.log` (about 2 × 256 KB at most): what failed, what was covering it, the active app and the previous one, the last change of order and the last system event (sleep, lock, displays, Explorer). Unpinning also records what was covering the widget. Windows does not say which process changed the order, only whether it came from outside. It stores process names and window classes, never titles.

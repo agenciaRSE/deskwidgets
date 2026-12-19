@@ -206,7 +206,7 @@ sealed class PcWidget : Widget
         Button(g, new RectangleF(x, y + 4, w, 30), L.T("✦  Analyze with Claude", "✦  Analizar con Claude"), true);
 
         y += 44;
-        Eyebrow(g, L.T("VISIBLE WIDGETS", "WIDGETS VISIBLES"), x, y);
+        Eyebrow(g, Layouts != null && Layouts.CanUndo ? "WIDGETS" : L.T("VISIBLE WIDGETS", "WIDGETS VISIBLES"), x, y);
         ArrangeButton(g, new RectangleF(r - 88, y - 4, 88, 22));
         for (int i = 0; i < switches.Count; i++)
         {
@@ -230,38 +230,34 @@ sealed class PcWidget : Widget
         }
     }
 
-    public Func<Action> ArrangeOnScreen;
-    Action undo;
-    DateTime undoUntil;
+    public ArrangeController Layouts;
 
     void ArrangeButton(Graphics g, RectangleF rect)
     {
-        if (DateTime.UtcNow >= undoUntil) undo = null;
-        bool restore = undo != null;
-        Color c = restore ? Theme.Amber : Accent;
-        Tile(g, rect, c, IsHot(rect), true);
-        string label = restore ? L.T("Undo", "Deshacer") : L.T("Arrange", "Ordenar");
-        float left = rect.X + (rect.Width - TW(g, label, fSmall) - 17) / 2;
-        float top = rect.Y + 6;
-        if (restore) T(g, "↶", fTitle, c, left - 2, rect.Y - 1);
-        else
-            using (var pen = new Pen(c, 1.15f))
-                for (int i = 0; i < 4; i++)
-                    g.DrawRectangle(pen, left + i % 2 * 6, top + i / 2 * 6, 4, 4);
-        T(g, label, fSmall, IsHot(rect) ? Theme.Text : c, left + 17, rect.Y + 3);
-        Zone(rect, () =>
+        if (Layouts != null && Layouts.CanUndo)
         {
-            if (restore)
-            {
-                var action = undo;
-                undo = null;
-                if (action != null) action();
-            }
-            else if (ArrangeOnScreen != null)
-            {
-                undo = ArrangeOnScreen();
-                undoUntil = DateTime.UtcNow.AddSeconds(12);
-            }
+            var back = new RectangleF(rect.Left - 84, rect.Top, 78, rect.Height);
+            Tile(g, back, Theme.Amber, IsHot(back), true);
+            string undo = L.T("Undo", "Deshacer");
+            T(g, undo, fSmall, Theme.Amber, back.Left + (back.Width - TW(g, undo, fSmall)) / 2, back.Top + 3);
+            Zone(back, Layouts.Undo);
+        }
+        Tile(g, rect, Accent, IsHot(rect), true);
+        string label = L.T("Arrange", "Ordenar");
+        float left = rect.X + (rect.Width - TW(g, label, fSmall) - 30) / 2;
+        float top = rect.Y + 6;
+        using (var pen = new Pen(Accent, 1.15f))
+        {
+            for (int i = 0; i < 4; i++)
+                g.DrawRectangle(pen, left + i % 2 * 6, top + i / 2 * 6, 4, 4);
+            float x = left + TW(g, label, fSmall) + 25;
+            g.DrawLines(pen, new[] { new PointF(x - 3, top + 6), new PointF(x, top + 3), new PointF(x + 3, top + 6) });
+        }
+        T(g, label, fSmall, IsHot(rect) ? Theme.Text : Accent, left + 16, rect.Y + 3);
+        Zone(rect, () => {
+            if (Layouts == null) return;
+            var anchor = RectangleToScreen(Rectangle.Round(new RectangleF(rect.X * S, rect.Y * S, rect.Width * S, rect.Height * S)));
+            BeginInvoke((Action)(() => Layouts.Open(anchor)));
         });
     }
 
@@ -270,7 +266,7 @@ sealed class PcWidget : Widget
     public void AddSwitch(string label, Widget target)
     {
         switches.Add(new KeyValuePair<string, Widget>(label, target));
-        target.VisibleChanged += (sender, args) => { undo = null; RefreshPanel(); };
+        target.VisibleChanged += (sender, args) => RefreshPanel();
     }
 
     public event EventHandler Analyze;
