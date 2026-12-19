@@ -64,7 +64,7 @@ sealed class CodexWidget : Widget
             else if (mood == Mood.Calm) frame = frame == 0 ? -1 : 0;
             else phase = (phase + 1) % 4;
             SetPace();
-            Invalidate(BotClip);
+            RefreshPanel(BotClip);
         };
         Disposed += (sender, args) => animation.Dispose();
     }
@@ -246,7 +246,7 @@ sealed class CodexWidget : Widget
         const float x = 16, r = 284;
         var s = data;
         var quota = s == null ? null : s.Quota;
-        Eyebrow(g, "CHATGPT", x, 14);
+        float headerEnd = Header(g, "CHATGPT");
         if (quota != null)
         {
             DateTime stamp = s.AsOf.ToLocalTime();
@@ -254,11 +254,11 @@ sealed class CodexWidget : Widget
             TR(g, time, fSmall, Theme.Dim, 205, 14);
             if (!string.IsNullOrEmpty(quota.plan_type))
             {
-                float room = Math.Min(90, 205 - TW(g, time, fSmall) - 96);
+                float room = Math.Min(90, 205 - TW(g, time, fSmall) - headerEnd - 28);
                 if (room >= 16)
                 {
                     string plan = FitText(g, quota.plan_type.ToUpperInvariant(), fSmall, room);
-                    Badge(g, plan, Theme.Green, 88 + TW(g, plan, fSmall), 12);
+                    Badge(g, plan, Theme.Green, headerEnd + 21 + TW(g, plan, fSmall), 11);
                 }
             }
         }
@@ -283,10 +283,12 @@ sealed class CodexWidget : Widget
             T(g, L.T("Local Codex sessions · last 30 days", "Sesiones locales de Codex · últimos 30 días"), fSmall, Theme.Dim, x, 214);
             return;
         }
-        TR(g, Tokens(s.Today.total_tokens), fBig, Theme.Green, r, 151);
-        Stat(g, L.T("Input", "Entrada"), Tokens(s.Today.input_tokens), Theme.Text, x, 183);
-        Stat(g, L.T("Cached input", "En caché"), Tokens(s.Today.cached_input_tokens), Theme.Dim, 112, 183);
-        Stat(g, L.T("Output", "Salida"), Tokens(s.Today.output_tokens), Theme.Text, 213, 183);
+        string total = Tokens(s.Today.total_tokens);
+        var totalFont = TW(g, total, fBig) > 112 ? fTitle : fBig;
+        TR(g, total, totalFont, Theme.Green, r, 153);
+        Stat(g, L.T("Input", "Entrada"), Tokens(s.Today.input_tokens), Theme.Text, x, 183, 92);
+        Stat(g, L.T("Cached input", "En caché"), Tokens(s.Today.cached_input_tokens), Theme.Text, 112, 183, 97);
+        Stat(g, L.T("Output", "Salida"), Tokens(s.Today.output_tokens), Theme.Text, 213, 183, 71);
         long peak = Math.Max(1L, s.Days.Max());
         for (int i = 0; i < 14; i++)
         {

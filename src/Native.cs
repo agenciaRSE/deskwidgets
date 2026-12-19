@@ -27,6 +27,40 @@ static class Native
     }
     [DllImport("kernel32.dll")] public static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX m);
     [DllImport("kernel32.dll")] public static extern ulong GetTickCount64();
+    [DllImport("kernel32.dll")] static extern bool GetPhysicallyInstalledSystemMemory(out ulong kib);
+
+    // SMBIOS capacity includes RAM reserved for hardware, e.g. a unified-memory GPU.
+    // Read it once. Load and pressure alerts still use the OS-visible total.
+    static readonly Lazy<ulong> installed = new Lazy<ulong>(() =>
+    {
+        ulong kib;
+        return GetPhysicallyInstalledSystemMemory(out kib) ? kib * 1024UL : 0;
+    });
+
+    public static string InstalledRam(ulong usable)
+    {
+        if (usable == 0 || installed.Value < usable) return null;
+        return (installed.Value / 1073741824.0).ToString("0.#") + " GB";
+    }
+
+    // Called only on the UI thread. The two panels share a sample even though
+    // enumerating applications in the background can take several seconds.
+    static MEMORYSTATUSEX displayedMemory;
+    static ulong sampledAt;
+    public static MEMORYSTATUSEX DisplayMemory()
+    {
+        ulong now = GetTickCount64();
+        if (displayedMemory.ullTotalPhys == 0 || now - sampledAt >= 750)
+        {
+            var next = new MEMORYSTATUSEX { dwLength = 64 };
+            if (GlobalMemoryStatusEx(ref next) && next.ullTotalPhys > 0 && next.ullAvailPhys <= next.ullTotalPhys)
+            {
+                displayedMemory = next;
+                sampledAt = now;
+            }
+        }
+        return displayedMemory;
+    }
 
     [DllImport("iphlpapi.dll")] public static extern int GetBestInterface(uint destAddr, out uint index);
     [DllImport("iphlpapi.dll")] public static extern int GetIpNetTable(IntPtr table, ref int size, bool order);

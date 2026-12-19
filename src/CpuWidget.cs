@@ -10,7 +10,7 @@ using Microsoft.Win32;
 static class CpuMeter
 {
     static readonly Pdh query = new Pdh();
-    static readonly IntPtr total, performance, frequency;
+    static readonly IntPtr total, processorTime, performance, frequency;
     static readonly Stopwatch age = new Stopwatch();
     public static readonly string Model;
     public static double Load = double.NaN, GHz = double.NaN;
@@ -18,9 +18,10 @@ static class CpuMeter
     static CpuMeter()
     {
         total = query.Add(@"\Processor Information(_Total)\% Processor Utility");
-        if (total == IntPtr.Zero) total = query.Add(@"\Processor(_Total)\% Processor Time");
+        processorTime = query.Add(@"\Processor(_Total)\% Processor Time");
         performance = query.Add(@"\Processor Information(_Total)\% Processor Performance");
         frequency = query.Add(@"\Processor Information(_Total)\Processor Frequency");
+        query.Collect(); // Prime rate counters before the first visible frame.
         using (var k = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0"))
             Model = k == null ? "" : ((k.GetValue("ProcessorNameString") as string) ?? "").Trim();
     }
@@ -29,7 +30,9 @@ static class CpuMeter
     {
         if (age.IsRunning && age.ElapsedMilliseconds < 750) return;
         query.Collect();
-        Load = Math.Min(100, Math.Max(0, query.Get(total)));
+        double value = query.Get(total);
+        if (double.IsNaN(value)) value = query.Get(processorTime);
+        Load = Math.Min(100, Math.Max(0, value));
         GHz = query.Get(frequency) * query.Get(performance) / 100000;
         age.Restart();
     }
@@ -48,6 +51,7 @@ sealed class CpuWidget : Widget
     public CpuWidget() : base("cpu", 300, 372)
     {
         cores = query.Add(@"\Processor(*)\% Processor Time");
+        query.Collect();
         VisibleChanged += (s, e) => { if (!Visible) { history.Clear(); ticks = 0; apps = null; } };
     }
 
@@ -71,10 +75,12 @@ sealed class CpuWidget : Widget
     protected override void Draw(Graphics g)
     {
         const float x = 16, w = 268, r = x + w;
-        Eyebrow(g, "CPU", x, 14);
+        Header(g, "CPU");
         if (CpuMeter.GHz > 0) TR(g, CpuMeter.GHz.ToString("0.00") + " GHz", fSmall, Theme.Dim, HeaderRight, 14);
         double load = CpuMeter.Load;
-        T(g, double.IsNaN(load) ? "—" : L.Pct(load), fBig, double.IsNaN(load) ? Theme.Dim : Theme.Load(load / 100), x, 31);
+        if (double.IsNaN(load))
+            T(g, history.Count == 0 ? L.T("Measuring…", "Midiendo…") : "—", fText, Theme.Dim, x, 37);
+        else T(g, L.Pct(load), fBig, Theme.Load(load / 100), x, 31);
         if (history.Count > 0)
         {
             double sum = 0;
@@ -94,7 +100,9 @@ sealed class CpuWidget : Widget
         else
         {
             TR(g, n.ToString(), fSmall, Theme.Dim, r, 162);
-            int cols = Math.Max(8, (n + 3) / 4), rows = (n + cols - 1) / cols;
+            int rows = Math.Min(4, (n + 11) / 12);
+            if (rows < 4 && n % rows != 0 && n % (rows + 1) == 0) rows++;
+            int cols = (n + rows - 1) / rows;
             float dx = (w + 3) / cols, dy = 48f / rows;
             for (int i = 0; i < n; i++)
             {
@@ -104,8 +112,7 @@ sealed class CpuWidget : Widget
                 if (f > 0)
                 {
                     float height = Math.Max(1, (float)f * cell.Height);
-                    using (var b = new SolidBrush(Theme.Load(f)))
-                        g.FillRectangle(b, cell.X, cell.Bottom - height, cell.Width, height);
+                    Fill(g, new RectangleF(cell.X, cell.Bottom - height, cell.Width, height), 1.5f, Theme.Load(f));
                 }
             }
         }
@@ -121,8 +128,8 @@ sealed class CpuWidget : Widget
             string name = (string)top[i]["name"];
             bool canClose = (bool)top[i]["closable"] && (bool)top[i]["has_window"];
             T(g, FitText(g, name, fText, 104), fText, Theme.Text, x, y);
-            Bar(g, 124, y + 6, 40, 5, pct / 100, Theme.Blue);
-            TR(g, pct.ToString("0.0") + (L.Es ? " %" : "%"), fSmall, Theme.Text, r - 66, y + 1);
+            Bar(g, 124, y + 6, 34, 5, pct / 100, Theme.Blue);
+            TR(g, pct.ToString("0.0") + (L.Es ? " %" : "%"), fNumber, Theme.Text, r - 66, y + 1);
             if (canClose)
                 ActionPill(g, new RectangleF(r - 58, y - 2, 58, 21), L.T("Close", "Cerrar"), Theme.Red,
                     () => { if (Procs.AskCloseWindows(this, name)) ticks = 0; });

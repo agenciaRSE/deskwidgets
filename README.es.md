@@ -4,7 +4,7 @@
 
 Seis widgets de escritorio nativos para Windows 10/11 en un único proceso ligero. Sin dependencias ni instaladores: se compilan con el compilador de C# que ya trae .NET Framework 4.8.
 
-**Novedades de la 1.3.3** · El [widget de Codex](#codex) se adapta a los límites del plan. Si solo hay uno, muestra el porcentaje disponible y la hora de reinicio junto a una única barra.
+**Novedades de la [1.4.0](https://github.com/agenciaRSE/deskwidgets/releases/tag/v1.4.0)** · Los seis widgets estrenan diseño. Desde **Sistema → Ordenar** puedes colocar los paneles visibles en columnas. Sistema y Memoria distinguen la RAM instalada de la que puede usar Windows.
 
 *Vista previa del nuevo diseño con datos de ejemplo.*
 
@@ -122,6 +122,7 @@ Smart App Control (Windows 11) bloquea los ejecutables sin firmar, **aunque los 
 ## Uso
 
 - Arrastra un widget para moverlo. La posición se guarda en `%APPDATA%\DeskWidgets\settings.ini`.
+- Pulsa **Ordenar** en **Sistema** para colocar los widgets visibles en ese monitor, empezando por la esquina superior derecha. Si hace falta, se reduce su tamaño para que quepan. Tienes 12 segundos para pulsar **Deshacer** y recuperar el tamaño y la posición anteriores.
 - La chincheta de la esquina superior derecha fija ese widget por encima de cualquier ventana, para seguirlo mientras trabajas; otro clic lo devuelve al escritorio. Se recuerda por widget.
   - Si Windows u otra app deja un widget fijado por detrás de ventanas normales, vuelve solo al frente sin quitarte el foco. Lo comprueba al cambiar de ventana, cuando algo cambia su orden y cada segundo. Si algo lo baja una y otra vez, pasa a intentarlo cada 30 s. No compite con otras ventanas que también estén «siempre encima».
   - Cada caso queda en `%APPDATA%\DeskWidgets\pin.log` (máx. unos 2 × 256 KB): qué falló, qué lo tapaba, la app activa y la anterior, el último cambio de orden y el último evento del sistema (suspensión, bloqueo, pantallas, Explorer). Al soltar la chincheta también se anota qué tapaba el widget. Windows no dice qué proceso cambió el orden, solo si vino de fuera. Guarda nombres de procesos y clases de ventana, nunca títulos.

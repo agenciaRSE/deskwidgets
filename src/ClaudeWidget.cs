@@ -57,6 +57,7 @@ sealed class ClaudeWidget : Widget
         motion = on;
         anim.Tick += (s, e) => { if (Visible) Animate(); };
         if (motion) VisibleChanged += (sender, args) => anim.Enabled = Visible;
+        Disposed += (sender, args) => { anim.Dispose(); fZ.Dispose(); };
     }
 
     // ~30 fps. Repaints only the sprite unless a bar is still moving or glowing.
@@ -65,8 +66,8 @@ sealed class ClaudeWidget : Widget
         float t = Now, k = 1 - (float)Math.Exp(-(t - lastT) / 0.25);
         lastT = t;
         bool bars = Ease(ref show5h, pct5h, k) | Ease(ref showWeek, pctWeek, k);
-        if (bars || Math.Max(pct5h, pctWeek) >= 90) Invalidate();
-        else Invalidate(SpriteArea);
+        if (bars || Math.Max(pct5h, pctWeek) >= 90) RefreshPanel();
+        else RefreshPanel(SpriteArea);
     }
 
     Rectangle SpriteArea
@@ -426,10 +427,10 @@ sealed class ClaudeWidget : Widget
     {
         const float x = 16, w = 268, r = x + w;
 
-        Eyebrow(g, "CLAUDE", x, 14);
-        if (topModel.Length > 0) Badge(g, topModel, Theme.Violet, HeaderRight, 12);
+        float headerEnd = Header(g, "CLAUDE");
+        if (topModel.Length > 0) Badge(g, FitText(g, topModel, fSmall, HeaderRight - headerEnd - 22), Theme.Violet, HeaderRight, 11);
         T(g, L.T("Claude usage", "Consumo de Claude"), fTitle, Theme.Text, x, 30);
-        T(g, scanned ? projects + L.T(projects == 1 ? " project · local usage" : " projects · local usage", " proyectos · uso local") : L.T("calculating…", "calculando…"), fSmall, Theme.Dim, x, 52);
+        T(g, scanned ? projects + L.T(projects == 1 ? " project · local usage" : " projects · local usage", projects == 1 ? " proyecto · uso local" : " proyectos · uso local") : L.T("calculating…", "calculando…"), fSmall, Theme.Dim, x, 52);
         DrawClawd(g);
 
         // Plan limits: the 5-hour and weekly windows as progress bars (from the sub-meter plugin).
@@ -438,18 +439,20 @@ sealed class ClaudeWidget : Widget
 
         // Today hero: tokens left, API-equivalent cost right.
         Eyebrow(g, L.T("TODAY", "HOY"), x, 148);
-        T(g, Tk(todayTok) + " tok", fBig, Theme.Blue, x, 164);
-        TR(g, Usd(todayCost), fBig, Theme.Violet, r, 164);
-        T(g, L.T("Input ", "Entrada ") + Tk(todayIn) + L.T("  ·  Output ", "  ·  Salida ") + Tk(todayOut) + L.T("  ·  Cache ", "  ·  Caché ") + Tk(todayCache),
-            fSmall, Theme.Dim, x, 194);
+        string tokens = Tk(todayTok) + " tok", cost = Usd(todayCost);
+        var todayFont = TW(g, tokens, fBig) + TW(g, cost, fBig) > w - 6 ? fTitle : fBig;
+        T(g, tokens, todayFont, Theme.Blue, x, 164);
+        TR(g, cost, todayFont, Theme.Violet, r, 164);
+        string uses = L.T("Input ", "Entrada ") + Tk(todayIn) + L.T("  ·  Output ", "  ·  Salida ") + Tk(todayOut) + L.T("  ·  Cache ", "  ·  Caché ") + Tk(todayCache);
+        T(g, FitText(g, uses, fSmall, w), fSmall, Theme.Dim, x, 194);
 
         // 14-day sparkline.
         Spark(g, new RectangleF(x, 214, w, 32), spark, spark.Max(), Theme.Green, true);
         T(g, L.T("last 14 days", "últimos 14 días"), fSmall, Theme.Dim, x, 250);
 
         Line(g, x, 274, w);
-        Stat(g, L.T("THIS WEEK", "ESTA SEMANA"), Tk(weekTok) + " · " + Usd(weekCost), Theme.Text, x, 286);
-        Stat(g, L.T("THIS MONTH", "ESTE MES"), Tk(monthTok) + " · " + Usd(monthCost), Theme.Text, x + 140, 286);
+        Stat(g, L.T("THIS WEEK", "ESTA SEMANA"), Tk(weekTok) + " · " + Usd(weekCost), Theme.Text, x, 281);
+        Stat(g, L.T("THIS MONTH", "ESTE MES"), Tk(monthTok) + " · " + Usd(monthCost), Theme.Text, x + 140, 281);
     }
 
     // shown: the eased value the bar and its % count up through; pct: the real one, for colour.

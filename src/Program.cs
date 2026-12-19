@@ -67,6 +67,7 @@ static class Program
             pc.AddSwitch("Claude", cl);
             pc.AddSwitch(L.T("Memory", "Memoria"), mem);
             pc.Analyze += (s, e) => ShowAdvisor();
+            pc.ArrangeOnScreen = () => Widget.ArrangeVisible(Screen.FromControl(pc).WorkingArea, net, pc, mem, cpu, codex, cl);
             var menu = BuildMenu();
             net.ContextMenuStrip = pc.ContextMenuStrip = cpu.ContextMenuStrip = cl.ContextMenuStrip = codex.ContextMenuStrip = mem.ContextMenuStrip = menu;
             tray = new NotifyIcon { Icon = MakeIcon(), Text = AppName, ContextMenuStrip = menu, Visible = true };

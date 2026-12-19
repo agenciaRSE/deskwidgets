@@ -4,7 +4,7 @@
 
 Six native desktop widgets for Windows 10/11 in a single light process. No dependencies and no installers: they are compiled with the C# compiler that already ships with .NET Framework 4.8.
 
-**New in 1.3.3** · The [Codex widget](#codex) adapts to your plan. With one limit, it shows a single bar, the percentage left and the reset time.
+**New in [1.4.0](https://github.com/agenciaRSE/deskwidgets/releases/tag/v1.4.0)** · All six widgets have a new design. Use **System → Arrange** to fit the visible panels into columns. System and Memory distinguish installed RAM from the amount available to Windows.
 
 *Preview of the new design with sample data.*
 
@@ -122,6 +122,7 @@ Smart App Control (Windows 11) blocks unsigned executables, **even if you compil
 ## Usage
 
 - Drag a widget to move it. The position is saved in `%APPDATA%\DeskWidgets\settings.ini`.
+- Click **Arrange** in **System** to place visible widgets on that monitor, starting in the top right corner. The panels shrink if needed to fit. Click **Undo** within 12 seconds to restore their previous size and position.
 - The pin in the top-right corner keeps that widget above every window, so you can watch it while you work; another click sends it back to the desktop. It is remembered per widget.
   - If Windows or another app leaves a pinned widget behind normal windows, it comes back to the front by itself without taking your focus. It checks when you switch windows, when something changes its order and every second. If something keeps pushing it down, it tries only every 30 s. It does not compete with other windows that are also "always on top".
   - Each case is recorded in `%APPDATA%\DeskWidgets\pin.log` (about 2 × 256 KB at most): what failed, what was covering it, the active app and the previous one, the last change of order and the last system event (sleep, lock, displays, Explorer). Unpinning also records what was covering the widget. Windows does not say which process changed the order, only whether it came from outside. It stores process names and window classes, never titles.

@@ -11,7 +11,7 @@ sealed class PcWidget : Widget
     readonly Pdh pdh = new Pdh();
     readonly IntPtr cGpu, cIdle, cRead, cWrite, cProcs;
     readonly History cpuH = new History(60), ramH = new History(60);
-    readonly string cpuName;
+    readonly string cpuName, machineName = Environment.MachineName;
     readonly DriveInfo[] drives;
     readonly long[] driveFree, driveTotal;
 
@@ -61,14 +61,14 @@ sealed class PcWidget : Widget
         double np = pdh.Get(cProcs);
         procs = double.IsNaN(np) ? 0 : (int)np;
 
-        var m = new Native.MEMORYSTATUSEX { dwLength = 64 };
-        if (Native.GlobalMemoryStatusEx(ref m))
+        var m = Native.DisplayMemory();
+        if (m.ullTotalPhys > 0)
         {
             ramTotal = m.ullTotalPhys;
             ramUsed = m.ullTotalPhys - m.ullAvailPhys;
             ramFrac = (double)ramUsed / ramTotal;
         }
-        cpuH.Push((float)(double.IsNaN(cpu) ? 0 : cpu));
+        if (!double.IsNaN(cpu)) cpuH.Push((float)cpu);
         ramH.Push((float)(ramFrac * 100));
 
         // Off the UI thread: a sleeping USB disk can take seconds to answer. A disk that was unplugged
@@ -123,22 +123,32 @@ sealed class PcWidget : Widget
     {
         const float x = 16, w = 268, r = x + w;
 
-        Eyebrow(g, L.T("SYSTEM", "SISTEMA"), x, 14);
+        Header(g, L.T("SYSTEM", "SISTEMA"));
         TR(g, L.T("up ", "encendido ") + Uptime(), fSmall, Theme.Dim, HeaderRight, 14);
-        T(g, Environment.MachineName, fTitle, Theme.Text, x, 30);
+        string installed = Native.InstalledRam(ramTotal);
+        float hostWidth = w;
+        if (installed != null)
+        {
+            string ram = installed + " RAM";
+            hostWidth -= TW(g, ram, fSmall) + 22;
+            Badge(g, ram, Theme.Violet, r, 33);
+        }
+        T(g, FitText(g, machineName, fTitle, hostWidth), fTitle, Theme.Text, x, 30);
         T(g, FitText(g, cpuName, fSmall, w), fSmall, Theme.Dim, x, 52);
 
         // CPU
         float y = 76;
         T(g, "CPU", fText, Theme.Text, x, y);
-        string cpuTxt = Pct(cpu) + (double.IsNaN(ghz) || ghz <= 0 ? "" : "  ·  " + ghz.ToString("0.00") + " GHz");
+        string cpuTxt = double.IsNaN(cpu) ? L.T("Measuring…", "Midiendo…") : Pct(cpu) + (double.IsNaN(ghz) || ghz <= 0 ? "" : "  ·  " + ghz.ToString("0.00") + " GHz");
         TR(g, cpuTxt, fText, Theme.Load(cpu / 100), r, y);
         Spark(g, new RectangleF(x, y + 20, w, 30), cpuH, 100, Theme.Blue, true);
 
         // RAM
         y = 136;
-        T(g, L.T("Memory", "Memoria"), fText, Theme.Text, x, y);
-        TR(g, Gb(ramUsed) + " / " + Gb(ramTotal) + " GB  ·  " + L.Pct(ramFrac * 100), fText, Theme.Load(ramFrac), r, y);
+        string usage = Gb(ramUsed) + " / " + Gb(ramTotal) + " GB  ·  " + L.Pct(ramFrac * 100);
+        string label = installed == null ? L.T("Memory", "Memoria") : L.T("Windows RAM", "RAM Windows");
+        T(g, FitText(g, label, fText, w - TW(g, usage, fText) - 6), fText, Theme.Text, x, y);
+        TR(g, usage, fText, Theme.Load(ramFrac), r, y);
         Spark(g, new RectangleF(x, y + 20, w, 30), ramH, 100, Theme.Violet, true);
 
         // GPU
@@ -160,8 +170,9 @@ sealed class PcWidget : Widget
             if (driveTotal[i] <= 0) continue;
             double used = driveTotal[i] - driveFree[i], frac = used / driveTotal[i];
             T(g, drives[i].Name.TrimEnd('\\'), fSmall, Theme.Dim, x, y);
-            Bar(g, x + 26, y + 5, 150, 5, frac, frac < 0.9 ? Theme.Blue : Theme.Red);
-            TR(g, Gb(used) + " / " + Gb(driveTotal[i]) + " GB", fSmall, Theme.Dim, r, y);
+            string capacity = Gb(used) + " / " + Gb(driveTotal[i]) + " GB";
+            Bar(g, x + 26, y + 5, Math.Min(150, w - 34 - TW(g, capacity, fSmall)), 5, frac, frac < 0.9 ? Theme.Blue : Theme.Red);
+            TR(g, capacity, fSmall, Theme.Dim, r, y);
         }
 
         // Footer
@@ -171,7 +182,7 @@ sealed class PcWidget : Widget
         if ((ps.BatteryChargeStatus & BatteryChargeStatus.NoSystemBattery) == 0 && ps.BatteryChargeStatus != BatteryChargeStatus.Unknown)
             foot += L.T("  ·  battery ", "  ·  batería ") + L.Pct(ps.BatteryLifePercent * 100) + ((ps.BatteryChargeStatus & BatteryChargeStatus.Charging) != 0 ? L.T(" (charging)", " (cargando)")
                 : ps.PowerLineStatus == PowerLineStatus.Online ? L.T(" (plugged in)", " (enchufado)") : "");
-        T(g, foot, fSmall, Theme.Dim, x, y);
+        T(g, FitText(g, foot, fSmall, w), fSmall, Theme.Dim, x, y);
 
         // Heavy apps you can close straight from the widget (RAM/CPU hogs with a window).
         y += 26;
@@ -194,8 +205,9 @@ sealed class PcWidget : Widget
 
         Button(g, new RectangleF(x, y + 4, w, 30), L.T("✦  Analyze with Claude", "✦  Analizar con Claude"), true);
 
-        y += 46;
+        y += 44;
         Eyebrow(g, L.T("VISIBLE WIDGETS", "WIDGETS VISIBLES"), x, y);
+        ArrangeButton(g, new RectangleF(r - 88, y - 4, 88, 22));
         for (int i = 0; i < switches.Count; i++)
         {
             var item = switches[i];
@@ -204,9 +216,9 @@ sealed class PcWidget : Widget
             int columns = i < 3 ? 3 : 2;
             float width = (w + 6) / columns - 6;
             float left = x + (i < 3 ? i : i - 3) * (width + 6);
-            var rect = new RectangleF(left, y + (i < 3 ? 18 : 54), width, 30);
+            var rect = new RectangleF(left, y + (i < 3 ? 22 : 58), width, 30);
             Zone(rect, target.ToggleVisibility);
-            Fill(g, rect, 7, IsHot(rect) ? Theme.Hot : on ? Color.FromArgb(42, Theme.Blue) : Theme.Track);
+            Tile(g, rect, on ? Theme.Blue : Theme.Dim, IsHot(rect), on);
             var color = on ? Theme.Blue : Theme.Dim;
             using (var pen = new Pen(color, 1.5f))
             {
@@ -218,12 +230,47 @@ sealed class PcWidget : Widget
         }
     }
 
+    public Func<Action> ArrangeOnScreen;
+    Action undo;
+    DateTime undoUntil;
+
+    void ArrangeButton(Graphics g, RectangleF rect)
+    {
+        if (DateTime.UtcNow >= undoUntil) undo = null;
+        bool restore = undo != null;
+        Color c = restore ? Theme.Amber : Accent;
+        Tile(g, rect, c, IsHot(rect), true);
+        string label = restore ? L.T("Undo", "Deshacer") : L.T("Arrange", "Ordenar");
+        float left = rect.X + (rect.Width - TW(g, label, fSmall) - 17) / 2;
+        float top = rect.Y + 6;
+        if (restore) T(g, "↶", fTitle, c, left - 2, rect.Y - 1);
+        else
+            using (var pen = new Pen(c, 1.15f))
+                for (int i = 0; i < 4; i++)
+                    g.DrawRectangle(pen, left + i % 2 * 6, top + i / 2 * 6, 4, 4);
+        T(g, label, fSmall, IsHot(rect) ? Theme.Text : c, left + 17, rect.Y + 3);
+        Zone(rect, () =>
+        {
+            if (restore)
+            {
+                var action = undo;
+                undo = null;
+                if (action != null) action();
+            }
+            else if (ArrangeOnScreen != null)
+            {
+                undo = ArrangeOnScreen();
+                undoUntil = DateTime.UtcNow.AddSeconds(12);
+            }
+        });
+    }
+
     readonly List<KeyValuePair<string, Widget>> switches = new List<KeyValuePair<string, Widget>>();
 
     public void AddSwitch(string label, Widget target)
     {
         switches.Add(new KeyValuePair<string, Widget>(label, target));
-        target.VisibleChanged += (sender, args) => Invalidate();
+        target.VisibleChanged += (sender, args) => { undo = null; RefreshPanel(); };
     }
 
     public event EventHandler Analyze;

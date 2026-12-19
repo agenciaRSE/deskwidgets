@@ -213,6 +213,7 @@ sealed class MemWidget : Widget
     readonly History ramH = new History(200);   // 10 min at one sample every 3 s
     readonly object snapLock = new object();
     MemSnapshot snap = new MemSnapshot();
+    Native.MEMORYSTATUSEX memory;
     volatile bool scanning;
     int ticks;
     // Keys of groups being closed, for immediate feedback until they disappear.
@@ -224,6 +225,7 @@ sealed class MemWidget : Widget
 
     protected override void Tick()
     {
+        memory = Native.DisplayMemory();
         if (ticks++ % 3 == 0) Scan();
         if (ticks % 5 == 1) ThreadPool.QueueUserWorkItem(_ => ChromeExt.Refresh());
         var sn = snap;
@@ -279,7 +281,7 @@ sealed class MemWidget : Widget
         switch (st)
         {
             case "busy": return L.T("working", "trabajando");
-            case "shell": return L.T("running a command", "ejecutando un comando");
+            case "shell": return L.T("running", "ejecutando");
             case "waiting": return L.T("waiting for you", "esperando tu respuesta");
             case "unknown": return L.T("no session data", "sin datos de sesión");
             default: return st;
@@ -310,16 +312,33 @@ sealed class MemWidget : Widget
     protected override void Draw(Graphics g)
     {
         MemSnapshot s; lock (snapLock) s = snap;
-        double frac = s.RamTotal > 0 ? (double)s.RamUsed / s.RamTotal : 0;
+        ulong totalRam = memory.ullTotalPhys > 0 ? memory.ullTotalPhys : s.RamTotal;
+        ulong usedRam = memory.ullTotalPhys > 0 ? totalRam - memory.ullAvailPhys : s.RamUsed;
+        double frac = totalRam > 0 ? (double)usedRam / totalRam : 0;
 
-        Eyebrow(g, L.T("MEMORY", "MEMORIA"), X, 14);
-        if (flash != null && DateTime.Now < flashUntil) TR(g, flash, fSmall, Theme.Green, HeaderRight, 14);
-        else if (s.CommitLimit > 0) TR(g, L.T("committed ", "comprometida ") + Gb(s.CommitTotal) + " / " + Gb(s.CommitLimit) + " GB", fSmall, Theme.Dim, HeaderRight, 14);
-        T(g, Gb(s.RamUsed) + " / " + Gb(s.RamTotal) + " GB", fTitle, Theme.Text, X, 30);
-        TR(g, L.Pct(frac * 100), fTitle, Theme.Load(frac), R, 30);
-        Spark(g, new RectangleF(X, 56, W, 34), ramH, 100, Theme.Violet, true);
-        T(g, L.T("last 10 min", "últimos 10 min"), fSmall, Theme.Dim, X, 92);
-        TR(g, L.T("free ", "libres ") + Gb(s.RamTotal - s.RamUsed) + " GB", fSmall, Theme.Dim, R, 92);
+        float headerEnd = Header(g, L.T("MEMORY", "MEMORIA"));
+        float headerSpace = HeaderRight - headerEnd - 8;
+        if (flash != null && DateTime.Now < flashUntil)
+            TR(g, FitText(g, flash, fSmall, headerSpace), fSmall, Theme.Green, HeaderRight, 13);
+        else if (s.CommitLimit > 0)
+        {
+            string value = Gb(s.CommitTotal) + " / " + Gb(s.CommitLimit) + " GB";
+            string committed = L.T("committed ", "comprometida ") + value;
+            if (TW(g, committed, fSmall) > headerSpace) committed = L.T("commit ", "comp. ") + value;
+            TR(g, FitText(g, committed, fSmall, headerSpace), fSmall, Theme.Dim, HeaderRight, 13);
+        }
+        string installed = Native.InstalledRam(totalRam);
+        string used = totalRam == 0 ? "—" : Gb(usedRam) + " GB" + L.T(" in use", " en uso");
+        T(g, used, fTitle, Theme.Text, X, 30);
+        TR(g, totalRam == 0 ? "—" : L.Pct(frac * 100), fTitle, Theme.Load(frac), R, 30);
+        if (installed != null)
+            T(g, installed + L.T(" installed", " instalados"), fSmall, Accent, X, 52);
+        if (totalRam > 0)
+            TR(g, Gb(totalRam) + " GB" + L.T(" for Windows", " para Windows"), fSmall, Theme.Dim, R, 52);
+        Spark(g, new RectangleF(X, 71, W, 21), ramH, 100, Theme.Violet, true);
+        T(g, L.T("last 10 min", "últimos 10 min"), fSmall, Theme.Dim, X, 95);
+        if (totalRam > 0)
+            TR(g, L.T("Available ", "Disponibles ") + Gb(totalRam - usedRam) + " GB", fSmall, Theme.Dim, R, 95);
 
         float y = 118;
         // Biggest apps (Claude Code sessions, test browsers and kDrive have their own rows below).
@@ -438,10 +457,7 @@ sealed class MemWidget : Widget
         y += 4;
         // Primary action: highlighted in blue once memory is tight.
         var br = new RectangleF(X, y, W, 32);
-        Fill(g, br, 7, frac >= AlertAt ? (BtnHot ? Color.FromArgb(90, Theme.Blue) : Color.FromArgb(60, Theme.Blue)) : (BtnHot ? Theme.Hot : Theme.Track));
-        Btn = br;
-        string bl = L.T("Free up memory…", "Liberar memoria…");
-        T(g, bl, fText, frac >= AlertAt ? Theme.Blue : Theme.Text, br.X + (br.Width - TW(g, bl, fText)) / 2, br.Y + 8);
+        Button(g, br, L.T("Free up memory…", "Liberar memoria…"), true, frac >= AlertAt);
         y += 32;
 
         FitHeight(y + 14);
@@ -475,7 +491,7 @@ sealed class MemWidget : Widget
         {
             string err; List<ChromeTask> list = null;
             try { list = ChromeTabs.Read(browser, pids, out err); } catch (Exception e) { err = e.Message; }
-            BeginInvoke((Action)(() => { tabs = list; tabsError = err; tabsLoading = false; Invalidate(); }));
+            BeginInvoke((Action)(() => { tabs = list; tabsError = err; tabsLoading = false; RefreshPanel(); }));
         });
     }
 
@@ -536,7 +552,7 @@ sealed class MemWidget : Widget
         if (!tabArea.Contains(Logical(e.Location))) return;
         tabScroll -= Math.Sign(e.Delta) * 2;   // clamped on the next paint
         if (tabScroll < 0) tabScroll = 0;
-        Invalidate();
+        RefreshPanel();
     }
 
     void AskCloseTab(ChromeTask t, Proc p)
@@ -552,7 +568,7 @@ sealed class MemWidget : Widget
         ThreadPool.QueueUserWorkItem(_ =>
         {
             try { MemScan.Kill(p); } catch { }
-            BeginInvoke((Action)(() => { flash = L.T("✓ freed ≈ ", "✓ liberados ≈ ") + Fmt(mem); flashUntil = DateTime.Now.AddSeconds(10); Scan(); Invalidate(); }));
+            BeginInvoke((Action)(() => { flash = L.T("✓ freed ≈ ", "✓ liberados ≈ ") + Fmt(mem); flashUntil = DateTime.Now.AddSeconds(10); Scan(); RefreshPanel(); }));
         });
     }
 
@@ -570,7 +586,7 @@ sealed class MemWidget : Widget
         ThreadPool.QueueUserWorkItem(_ =>
         {
             try { MemScan.CloseGroup(grp, polite); } catch { }
-            BeginInvoke((Action)(() => { flash = L.T("✓ freed ≈ ", "✓ liberados ≈ ") + Fmt(mem); flashUntil = DateTime.Now.AddSeconds(10); Scan(); Invalidate(); }));
+            BeginInvoke((Action)(() => { flash = L.T("✓ freed ≈ ", "✓ liberados ≈ ") + Fmt(mem); flashUntil = DateTime.Now.AddSeconds(10); Scan(); RefreshPanel(); }));
         });
     }
 
@@ -665,7 +681,7 @@ sealed class MemWidget : Widget
             {
                 extBusyUntil = DateTime.MinValue;
                 if (!ok) { flash = L.T("✕ Chrome ignored the shortcut", "✕ Chrome no respondió al atajo"); flashUntil = DateTime.Now.AddSeconds(10); }
-                Invalidate();
+                RefreshPanel();
             }));
         });
     }
@@ -697,7 +713,7 @@ sealed class MemWidget : Widget
     public void ShowFreePanel()
     {
         if (panel == null || panel.IsDisposed)
-            panel = new FreePanel(() => { flash = L.T("✓ memory freed", "✓ memoria liberada"); flashUntil = DateTime.Now.AddSeconds(10); Scan(); Invalidate(); });
+            panel = new FreePanel(() => { flash = L.T("✓ memory freed", "✓ memoria liberada"); flashUntil = DateTime.Now.AddSeconds(10); Scan(); RefreshPanel(); });
         panel.Show();
         if (panel.WindowState == FormWindowState.Minimized) panel.WindowState = FormWindowState.Normal;
         panel.Activate();

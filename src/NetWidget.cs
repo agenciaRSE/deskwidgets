@@ -297,7 +297,7 @@ sealed class NetWidget : Widget
         var wf = wifi;
 
         // Header
-        Eyebrow(g, L.T("CONNECTION", "CONEXIÓN"), x, 14);
+        Header(g, L.T("CONNECTION", "CONEXIÓN"));
         if (nic == null) Badge(g, L.T("No network", "Sin red"), Theme.Red, HeaderRight, 11);
         // The speed test saturates the line on purpose; rating it then would always say "Poor".
         else if (testing) Badge(g, L.T("Testing…", "Midiendo…"), Theme.Blue, HeaderRight, 11);
@@ -308,12 +308,15 @@ sealed class NetWidget : Widget
             if (!double.IsNaN(loss) && loss >= 100) { q = L.T("No internet", "Sin internet"); qc = Theme.Red; }
             Badge(g, q, qc, HeaderRight, 11);
         }
-        string name = nic == null ? L.T("Disconnected", "Desconectado") : wf != null ? wf.Ssid : "Ethernet";
-        T(g, name, fTitle, Theme.Text, x, 30);
+        // The adapter type remains available even if Windows withholds Wi-Fi details.
+        string name = nic == null ? L.T("Disconnected", "Desconectado")
+            : wf != null && !string.IsNullOrWhiteSpace(wf.Ssid) ? wf.Ssid
+            : nic.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 ? "Wi-Fi" : "Ethernet";
+        T(g, FitText(g, name, fTitle, w), fTitle, Theme.Text, x, 30);
         string detail = nic == null ? L.T("No active adapter", "Sin adaptador activo")
             : wf != null ? wf.Standard + " · " + wf.Band + L.T(" · channel ", " · canal ") + wf.Channel
             : nic.Description;
-        T(g, detail, fSmall, Theme.Dim, x, 52);
+        T(g, FitText(g, detail, fSmall, w), fSmall, Theme.Dim, x, 52);
 
         // Signal / link
         float y = 74;
@@ -333,8 +336,10 @@ sealed class NetWidget : Widget
         y = 110;
         Eyebrow(g, L.T("↓ DOWNLOAD", "↓ DESCARGA"), x, y);
         Eyebrow(g, L.T("↑ UPLOAD", "↑ SUBIDA"), x + w / 2, y);
-        T(g, Rate(downNow), fBig, Theme.Blue, x, y + 13);
-        T(g, Rate(upNow), fBig, Theme.Violet, x + w / 2, y + 13);
+        string rx = Rate(downNow), tx = Rate(upNow);
+        var rateFont = Math.Max(TW(g, rx, fBig), TW(g, tx, fBig)) > w / 2 - 4 ? fTitle : fBig;
+        T(g, rx, rateFont, Theme.Blue, x, y + 15);
+        T(g, tx, rateFont, Theme.Violet, x + w / 2, y + 15);
         var sr = new RectangleF(x, y + 46, w, 36);
         float max = Math.Max(Math.Max(down.Max(), up.Max()), 100000f) * 1.15f;
         Spark(g, sr, down, max, Theme.Blue, true);
@@ -343,10 +348,10 @@ sealed class NetWidget : Widget
         // Latency
         y = 202;
         Color lc = double.IsNaN(avg) ? Theme.Text : avg <= 50 ? Theme.Green : avg <= 120 ? Theme.Amber : Theme.Red;
-        Stat(g, "INTERNET", Ms(avg), lc, x, y);
-        Stat(g, "JITTER", Ms(jitter), Theme.Text, x + 70, y);
-        Stat(g, L.T("LOSS", "PÉRDIDA"), double.IsNaN(loss) ? "—" : L.Pct(loss), loss > 0 ? Theme.Amber : Theme.Text, x + 138, y);
-        Stat(g, "ROUTER", Ms(routerMs), Theme.Text, x + 210, y);
+        Stat(g, "INTERNET", Ms(avg), lc, x, y, 65);
+        Stat(g, "JITTER", Ms(jitter), Theme.Text, x + 70, y, 63);
+        Stat(g, L.T("LOSS", "PÉRDIDA"), double.IsNaN(loss) ? "—" : L.Pct(loss), loss > 0 ? Theme.Amber : Theme.Text, x + 138, y, 67);
+        Stat(g, "ROUTER", Ms(routerMs), Theme.Text, x + 210, y, 58);
 
         // Devices
         y = 244;
@@ -355,7 +360,8 @@ sealed class NetWidget : Widget
         var devs = devices;
         T(g, L.T("Devices on the network", "Dispositivos en la red"), fText, Theme.Text, x, y);
         TR(g, devs == null ? "…" : devs.Count.ToString(), fTitle, Theme.Text, r, y - 2);
-        T(g, ipLocal == "" ? "—" : ipLocal + "  →  router " + gateway, fSmall, Theme.Dim, x, y + 18);
+        string route = ipLocal == "" ? "—" : ipLocal + "  →  router " + gateway;
+        T(g, FitText(g, route, fSmall, w), fSmall, Theme.Dim, x, y + 18);
         devRect = new RectangleF(x, y - 4, w, 38);
 
         // Speed test
@@ -364,7 +370,7 @@ sealed class NetWidget : Widget
         string res = testResult;
         if (res != "")
         {
-            TR(g, res, fSmall, res.StartsWith("Error") ? Theme.Red : Theme.Text, r, y + 2);
+            TR(g, FitText(g, res, fSmall, w - 142), fSmall, res.StartsWith("Error") ? Theme.Red : Theme.Text, r, y + 2);
             if (!res.StartsWith("Error")) TR(g, Ago(testAt), fSmall, Theme.Dim, r, y + 15);
         }
     }
@@ -381,7 +387,7 @@ sealed class NetWidget : Widget
         return new Dictionary<string, object>
         {
             { "adapter", nic == null ? null : nic.Description },
-            { "connection", nic == null ? "none" : wf != null ? "wifi" : "ethernet" },
+            { "connection", nic == null ? "none" : nic.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 ? "wifi" : "ethernet" },
             { "wifi", wf == null ? null : new Dictionary<string, object> {
                 { "ssid", wf.Ssid }, { "standard", wf.Standard }, { "band", wf.Band }, { "channel", wf.Channel },
                 { "signal_pct", wf.Signal }, { "rssi_dbm", wf.Rssi }, { "link_rx_mbps", Math.Round(wf.RxMbps) }, { "link_tx_mbps", Math.Round(wf.TxMbps) } } },
