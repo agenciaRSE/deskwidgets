@@ -17,6 +17,7 @@ sealed class ArrangeController : IDisposable
     bool applying, disposed;
     Placement? mode;
     string monitor;
+    int spacing;
     const string All = "*";
 
     public bool CanUndo { get { return undo != null; } }
@@ -27,6 +28,8 @@ sealed class ArrangeController : IDisposable
         system = pc;
         widgets = order;
         ui = SynchronizationContext.Current;
+        int value;
+        if (int.TryParse(Settings.Get("layout.spacing"), out value)) spacing = WidgetLayout.Spacing(value);
         Placement saved;
         if (Enum.TryParse(Settings.Get("layout.mode"), out saved) && Enum.IsDefined(typeof(Placement), saved))
         {
@@ -100,6 +103,7 @@ sealed class ArrangeController : IDisposable
     {
         Settings.Set("layout.mode", mode.HasValue ? mode.Value.ToString() : "");
         Settings.Set("layout.monitor", monitor ?? "");
+        Settings.Set("layout.spacing", spacing);
         Settings.Save();
     }
 
@@ -122,7 +126,7 @@ sealed class ArrangeController : IDisposable
         var target = screens.FirstOrDefault(s => s.DeviceName == monitor) ?? current;
         Rectangle[] areas = monitor == All && visible.Length > 1 ? screens.Select(s => s.WorkingArea).ToArray()
             : new[] { target.WorkingArea };
-        Apply(visible, areas, mode ?? Placement.Right);
+        Apply(visible, areas, mode ?? Placement.Right, spacing);
         Settings.Save();
     }
 
@@ -146,6 +150,7 @@ sealed class ArrangeController : IDisposable
         var flyout = new ArrangeFlyout(owner.WorkingArea, anchor, system.DesktopScale,
             areas, names, Array.FindIndex(screens, s => s.Primary), index, mode,
             visible.Select(w => w.LayoutSize).ToArray(), visible.Select(w => w.Accent).ToArray(), CanUndo);
+        flyout.SetSpacing(spacing);
         popup = flyout;
         flyout.FormClosed += (s, e) => popup = null;
         flyout.UndoRequested += Undo;
@@ -154,25 +159,28 @@ sealed class ArrangeController : IDisposable
             if (!areas.SequenceEqual(Screens().Select(s => s.WorkingArea))) { Schedule(200); return; }
             var targets = selected == screens.Length ? areas : new[] { areas[selected] };
             string key = selected == screens.Length ? All : screens[selected].DeviceName;
-            Choose(visible, targets, position, key);
+            Choose(visible, targets, position, key, flyout.RequestedSpacing);
         };
         flyout.Show();
         flyout.Activate();
     }
 
-    void Choose(Widget[] visible, Rectangle[] areas, Placement position, string key)
+    void Choose(Widget[] visible, Rectangle[] areas, Placement position, string key, int requested)
     {
         var previousMode = mode;
         string previousMonitor = monitor;
+        int previousSpacing = spacing;
         var original = visible.Select(w => new { w.Location, w.Zoom }).ToArray();
-        if (!Apply(visible, areas, position)) return;
+        if (!Apply(visible, areas, position, requested)) return;
+        spacing = requested;
         mode = position;
         monitor = key;
-        if (visible.Where((w, i) => original[i].Location != w.Location || original[i].Zoom != w.Zoom).Any())
+        if (previousSpacing != spacing || visible.Where((w, i) => original[i].Location != w.Location || original[i].Zoom != w.Zoom).Any())
         {
             undo = () => {
                 mode = previousMode;
                 monitor = previousMonitor;
+                spacing = previousSpacing;
                 for (int i = 0; i < visible.Length; i++)
                     visible[i].PlaceAt(original[i].Location, original[i].Zoom);
             };
@@ -181,11 +189,11 @@ sealed class ArrangeController : IDisposable
         system.RefreshPanel();
     }
 
-    bool Apply(Widget[] visible, Rectangle[] areas, Placement position)
+    bool Apply(Widget[] visible, Rectangle[] areas, Placement position, int requested)
     {
-        int[] zoom;
-        Rectangle[] slots = WidgetLayout.Arrange(areas, visible.Select(w => w.LayoutSize).ToArray(),
-            system.DesktopScale, position, out zoom);
+        int[] zoom, gaps;
+        Rectangle[] slots = WidgetLayout.ArrangeWithSpacing(areas, visible.Select(w => w.LayoutSize).ToArray(),
+            system.DesktopScale, position, requested, out zoom, out gaps);
         if (slots == null) return false;
         applying = true;
         try

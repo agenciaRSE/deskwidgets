@@ -35,6 +35,10 @@ foreach ($lang in 'es','en') {
                 if (!$box.Contains($form.Bounds) -or $form.Bottom -gt $anchor.Top) { throw 'Flyout not above trigger' }
                 if ($form.Controls.ContainsKey('undo') -ne ($variant -eq 'undo')) {throw 'Undo visibility'}
                 if ($form.Controls.ContainsKey('screen0') -ne ($variant -ne 'single')) {throw 'Display choice visibility'}
+                foreach ($id in 'spacingAuto','spacingLess','spacingMore') {
+                    if ($form.Controls[$id] -isnot [Windows.Forms.Button]) {throw "Missing $id"}
+                }
+                if ($form.RequestedSpacing -ne 0) {throw 'Auto must be the default'}
                 $buttons = @()
                 foreach ($button in $form.Controls) {
                     if (!$form.ClientRectangle.Contains($button.Bounds) -or !$button.AccessibleName -or !$button.TabStop) { throw "Inaccessible $($button.Name)" }
@@ -68,6 +72,16 @@ foreach ($lang in 'es','en') {
                         $bitmap.Save((Join-Path $PreviewDirectory $filename), [Drawing.Imaging.ImageFormat]::Png)
                     }
                 } finally { $bitmap.Dispose() }
+                $more = $form.Controls['spacingMore']
+                $press = $more.GetType().GetMethod('OnClick',$flags)
+                $largest = $type.GetField('largest',$flags).GetValue($form)
+                $press.Invoke($more,@([EventArgs]::Empty))
+                $custom = $form.RequestedSpacing
+                if ($custom -ne $largest + 4 -or $form.IsDisposed) {throw 'Plus should preview a custom gap'}
+                $press.Invoke($form.Controls['spacingLess'],@([EventArgs]::Empty))
+                if ($form.RequestedSpacing -ne $custom - 4) {throw 'Minus did not change gap by 4'}
+                $press.Invoke($form.Controls['spacingAuto'],@([EventArgs]::Empty))
+                if ($form.RequestedSpacing -ne 0) {throw 'Auto did not reset the gap'}
                 if ($areas.Length -gt 1) {
                     $form.Controls['screen0'].GetType().GetMethod('OnClick',$flags).Invoke($form.Controls['screen0'],@([EventArgs]::Empty))
                     if ($type.GetField('selected',$flags).GetValue($form) -ne 0) {throw 'Display selection did not change'}
@@ -76,7 +90,7 @@ foreach ($lang in 'es','en') {
             } finally { $form.Dispose() }
         }
         foreach ($screen in $screens) {
-            $popupSize = [Drawing.Size]::new([int](316*$dpi),[int](332*$dpi))
+            $popupSize = [Drawing.Size]::new([int](316*$dpi),[int](372*$dpi))
             foreach ($x in $screen.Left,($screen.Right-1)) {
                 foreach ($y in $screen.Top,($screen.Bottom-1)) {
                     $trigger = [Drawing.Rectangle]::new($x,$y,1,1)
@@ -105,6 +119,7 @@ foreach ($language in 'es','en') {
         if (!$portrait.Contains($form.Bounds) -or $form.Controls.ContainsKey('screen2') -or $form.Controls.ContainsKey('Spread')) {
             throw 'Invalid single-panel picker'
         }
+        if ($form.Controls.ContainsKey('spacingAuto')) {throw 'Single panel should not show spacing controls'}
         if ($form.Controls['Center'].Width -le $form.Controls['Left'].Width) { throw 'Incomplete final row' }
         if ($PreviewDirectory) {
             $image = [Drawing.Bitmap]::new(390,844)
@@ -119,5 +134,30 @@ foreach ($language in 'es','en') {
             } finally { $image.Dispose() }
         }
     } finally { $form.Dispose() }
+    $parameters = [object[]]@($portrait,$anchor,[single]1,$areas,[string[]]@('1','2'),1,1,$selected,$sizes,$colors,$true)
+    $form = $type.GetConstructors()[0].Invoke($parameters)
+    try {
+        $form.SetSpacing(64)
+        if (!$type.GetField('spacingText',$flags).GetValue($form).Contains([char]0x2192)) {throw 'Constrained spacing needs a visible hint'}
+        if (!$portrait.Contains($form.Bounds) -or $form.RequestedSpacing -ne 64 -or
+            $form.Controls['spacingMore'].Enabled -or !$form.Controls['spacingLess'].Enabled) {
+            throw 'Invalid compact portrait picker or stepper limits'
+        }
+        foreach ($button in $form.Controls) {
+            if (!$form.ClientRectangle.Contains($button.Bounds)) { throw "Clipped control $($button.Name)" }
+        }
+        if ($PreviewDirectory) {
+            $image = [Drawing.Bitmap]::new(390,844)
+            try {
+                $form.DrawToBitmap($image,$form.Bounds)
+                foreach ($button in $form.Controls) {
+                    $r = $button.Bounds
+                    $r.Offset($form.Location)
+                    $button.DrawToBitmap($image,$r)
+                }
+                $image.Save((Join-Path $PreviewDirectory "$language-portrait-multi.png"),[Drawing.Imaging.ImageFormat]::Png)
+            } finally { $image.Dispose() }
+        }
+    } finally { $form.Dispose() }
 }
-Write-Host 'OK - single widget with two monitors and 390 x 844 portrait work area in both languages'
+Write-Host 'OK - one and six widgets with two monitors and 390 x 844 portrait work area in both languages'

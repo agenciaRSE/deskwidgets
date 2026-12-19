@@ -29,6 +29,11 @@ sealed class ArrangeFlyout : Form, IMessageFilter
     readonly ToolTip tips = new ToolTip();
     readonly Font heading, label, small;
     readonly int panelHeight;
+    readonly int spacingY;
+    Choice auto, decrease, increase;
+    string spacingText;
+    int smallest, largest;
+    bool limited;
     int selected;
     bool filtering;
 
@@ -61,7 +66,8 @@ sealed class ArrangeFlyout : Form, IMessageFilter
         int n = displays.Length == 1 ? 0 : displays.Length + (single ? 0 : 1);
         int perRow = n == 4 ? 4 : 3;
         int rows = (n + perRow - 1) / perRow;
-        int gridY = 46 + rows * 39 + (rows > 0 ? 3 : 0);
+        spacingY = 46 + rows * 39 + (rows > 0 ? 1 : 0);
+        int gridY = spacingY + (single ? 2 : 42);
         panelHeight = gridY + 2 * CardHeight + Gap + MarginSize + (canUndo ? 40 : 0);
         scale = Math.Min(dpi, Math.Min(area.Width / (float)PanelWidth, area.Height / (float)panelHeight));
         heading = new Font("Segoe UI Semibold", 16, GraphicsUnit.Pixel);
@@ -86,6 +92,7 @@ sealed class ArrangeFlyout : Form, IMessageFilter
                 (g, b, hot) => DrawScreen(g, b, hot, index, text, all), () => SelectDisplay(index));
             tips.SetToolTip(screens[i], name);
         }
+        if (!single) AddSpacingControls();
         for (int i = 0; i < cards.Length; i++)
         {
             var placement = (Placement)i;
@@ -147,6 +154,11 @@ sealed class ArrangeFlyout : Form, IMessageFilter
                 g.DrawRectangle(p, 17 + i % 2 * 8, 16 + i / 2 * 8, 5, 5);
         }
         using (var brush = new SolidBrush(Theme.Text)) g.DrawString(Text, heading, brush, 38, 12);
+        if (auto != null)
+        {
+            using (var b = new SolidBrush(Theme.Dim)) g.DrawString(L.T("Spacing", "Separación"), label, b, 14, spacingY + 7);
+            CenterText(g, spacingText, small, limited ? Theme.Amber : Theme.Text, new RectangleF(202, spacingY, 66, 32));
+        }
     }
 
     Choice AddChoice(string id, string name, float x, float y, float width, float height,
@@ -162,6 +174,80 @@ sealed class ArrangeFlyout : Form, IMessageFilter
         return button;
     }
 
+    void AddSpacingControls()
+    {
+        auto = AddChoice("spacingAuto", L.T("Automatic spacing", "Separación automática"), 104, spacingY, 56, 32,
+            (g, b, hot) => {
+                bool on = RequestedSpacing == 0;
+                Tile(g, b, hot, on);
+                CenterText(g, "Auto", label, on ? Theme.Blue : Theme.Text, b);
+            }, () => SetSpacing(0));
+        tips.SetToolTip(auto, L.T("Adapt to the available height on each display", "Adaptar al alto útil de cada pantalla"));
+        decrease = StepButton("spacingLess", L.T("Decrease spacing", "Reducir separación"), 168, -1);
+        increase = StepButton("spacingMore", L.T("Increase spacing", "Aumentar separación"), 268, 1);
+    }
+
+    Choice StepButton(string key, string name, int left, int direction)
+    {
+        return AddChoice(key, name, left, spacingY, 34, 32, (g, b, hot) => {
+            bool enabled = direction < 0 ? decrease.Enabled : increase.Enabled;
+            Tile(g, b, enabled && hot, false);
+            using (var p = new Pen(enabled ? Theme.Text : Rim, 1.6f))
+            {
+                g.DrawLine(p, 12, 16, 22, 16);
+                if (direction > 0) g.DrawLine(p, 17, 11, 17, 21);
+            }
+        }, () => Step(direction));
+    }
+
+    void Step(int direction)
+    {
+        int step = (ModifierKeys & Keys.Shift) != 0 ? 1 : 4;
+        // Changing from an automatic range to one fixed value should never
+        // make a larger screen's gap smaller on +, or a smaller one's larger on −.
+        int from = RequestedSpacing == 0 ? (direction < 0 ? smallest : largest) : RequestedSpacing;
+        SetSpacing(Math.Max(WidgetLayout.MinGap, Math.Min(WidgetLayout.MaxGap, from + direction * step)));
+    }
+
+    Rectangle[] TargetAreas
+    {
+        get { return selected == displays.Length ? displays : new[] { displays[selected] }; }
+    }
+
+    // Only the previews change until a layout card is chosen. Zero means Auto,
+    // including after relaunch: never save the measured height-dependent value.
+    public int RequestedSpacing { get; private set; }
+
+    public void SetSpacing(int value)
+    {
+        RequestedSpacing = WidgetLayout.Spacing(value);
+        if (auto == null) return;
+        int[] zoom, gaps;
+        WidgetLayout.ArrangeWithSpacing(TargetAreas, sizes, desktopScale, Placement.Right,
+            RequestedSpacing, out zoom, out gaps);
+        var used = gaps.Where(gap => gap > 0).ToArray();
+        smallest = used.Length == 0 ? 0 : used.Min();
+        largest = used.Length == 0 ? 0 : used.Max();
+        bool automatic = RequestedSpacing == 0;
+        limited = !automatic && smallest > 0 && smallest < RequestedSpacing;
+        if (used.Length == 0) spacingText = "—";
+        else if (limited) spacingText = RequestedSpacing + "→" + smallest + " px";
+        else if (automatic && smallest != largest) spacingText = smallest + "–" + largest + " px";
+        else spacingText = (automatic ? smallest : RequestedSpacing) + " px";
+        string help = limited ? L.T("Requested ", "Has elegido ") + RequestedSpacing +
+            L.T(" px. Space available on the tightest display is ", " px. En la pantalla con menos espacio caben ") + smallest + " px." :
+            L.T("Hold Shift for 1 px steps", "Mantén Mayús para ajustar de 1 en 1 px");
+        decrease.Enabled = used.Length != 0 && (automatic ? largest : RequestedSpacing) > WidgetLayout.MinGap;
+        increase.Enabled = used.Length != 0 && (automatic ? largest : RequestedSpacing) < WidgetLayout.MaxGap;
+        foreach (var button in new[] { decrease, increase })
+        {
+            button.AccessibleDescription = spacingText + ". " + help;
+            tips.SetToolTip(button, help);
+        }
+        auto.AccessibleDescription = automatic ? spacingText : "";
+        Invalidate(true);
+    }
+
     void SelectDisplay(int index)
     {
         selected = index;
@@ -170,6 +256,7 @@ sealed class ArrangeFlyout : Form, IMessageFilter
             screens[i].AccessibleDescription = i == index ? L.T("Selected display", "Pantalla seleccionada") : "";
             screens[i].Invalidate();
         }
+        SetSpacing(RequestedSpacing);
         foreach (var card in cards) card.Invalidate();
     }
 
@@ -243,9 +330,9 @@ sealed class ArrangeFlyout : Form, IMessageFilter
     {
         bool on = selected == original && active == position;
         Tile(g, b, hot, on);
-        var areas = selected == displays.Length ? displays : new[] { displays[selected] };
-        int[] zoom;
-        Rectangle[] slots = WidgetLayout.Arrange(areas, sizes, desktopScale, position, out zoom);
+        var areas = TargetAreas;
+        int[] zoom, gaps;
+        Rectangle[] slots = WidgetLayout.ArrangeWithSpacing(areas, sizes, desktopScale, position, RequestedSpacing, out zoom, out gaps);
         if (slots == null) return;
 
         // Use the real placements and widget colors, including a different zoom
@@ -321,6 +408,12 @@ sealed class ArrangeFlyout : Form, IMessageFilter
             ((Button)Controls["undo"]).PerformClick();
             return true;
         }
+        if (auto != null)
+        {
+            Keys code = key & Keys.KeyCode;
+            if (code == Keys.Add || code == Keys.Oemplus) { if (increase.Enabled) Step(1); return true; }
+            if (code == Keys.Subtract || code == Keys.OemMinus) { if (decrease.Enabled) Step(-1); return true; }
+        }
         var focus = ActiveControl as Choice;
         if (focus != null && (key == Keys.Left || key == Keys.Right || key == Keys.Up || key == Keys.Down))
         {
@@ -329,10 +422,19 @@ sealed class ArrangeFlyout : Form, IMessageFilter
             if (card >= 0)
             {
                 if (key == Keys.Left || key == Keys.Right) cards[Math.Min(cards.Length - 1, card ^ 1)].Focus();
+                else if (key == Keys.Up && card < 2 && auto != null) auto.Focus();
                 else if (key == Keys.Up && card < 2 && screens.Length > 0) screens[selected].Focus();
                 else if (key == Keys.Down && card >= 2 && Controls.ContainsKey("undo")) Controls["undo"].Focus();
                 else cards[Math.Min(cards.Length - 1, card ^ 2)].Focus();
             }
+            else if (focus == auto || focus == decrease || focus == increase)
+            {
+                if (key == Keys.Left) { if (decrease.Enabled) Step(-1); }
+                else if (key == Keys.Right) { if (increase.Enabled) Step(1); }
+                else if (key == Keys.Up && screens.Length != 0) screens[selected].Focus();
+                else cards[(int)(active ?? Placement.Right)].Focus();
+            }
+            else if (screen >= 0 && key == Keys.Down && auto != null) auto.Focus();
             else if (screen >= 0 && (key == Keys.Left || key == Keys.Right))
                 screens[(screen + screens.Length + (key == Keys.Right ? 1 : -1)) % screens.Length].Focus();
             else cards[key == Keys.Up ? 2 : 0].Focus();

@@ -34,8 +34,12 @@ foreach ($screen in @(
                 }
             }
             if ($area.Width -eq 3840 -and $mask -eq 31 -and $memHeight -eq 426) {
-                if ($parameters[3] -ne 100 -or $rects[0].X -ne $rects[1].X -or $rects[2].X -ne $rects[3].X -or
-                    $rects[4].X -ne $rects[5].X -or $rects[0].Y -ne $rects[2].Y -or $rects[0].Y -ne $rects[4].Y) {
+                # Pairings may change to make room for a wider gutter. Keep three full-size
+                # columns, with the first row aligned and two panels per column.
+                $columns = @($rects | Group-Object -Property X)
+                if ($parameters[3] -ne 100 -or $columns.Count -ne 3 -or
+                    @($columns | Where-Object { $_.Count -ne 2 }).Count -ne 0 -or
+                    @($rects | Where-Object { $_.Top -eq $rects[0].Top }).Count -ne 3) {
                     throw 'Expected three aligned native-size columns on a 4K display'
                 }
             }
@@ -63,8 +67,13 @@ foreach ($screen in @(
                     if (!$multi -and $placement.ToString() -eq 'Center' -and (
                         [Math]::Abs($box.Left+$box.Right-$area.Left-$area.Right) -gt 1 -or
                         [Math]::Abs($box.Top+$box.Bottom-$area.Top-$area.Bottom) -gt 1)) {throw 'Off-center layout'}
-                    if (!$multi -and $placement.ToString() -eq 'Spread' -and $slots.Length -ge 2 -and
-                        $area.Width -ge 2*$slots[0].Width+32*$scale -and $box.Width -lt $area.Width-20*$scale) {throw 'Spread leaves a free edge'}
+                    if (!$multi -and $placement.ToString() -eq 'Spread' -and $slots.Length -ge 2) {
+                        $margin = $rects[0].Top - $area.Top
+                        if ($area.Width -ge 2*$slots[0].Width+$margin+16*$scale -and
+                            ($box.Left - $area.Left -gt $margin -or $area.Right - $box.Right -gt $margin)) {
+                            throw 'Spread leaves an unused edge beyond the automatic margin'
+                        }
+                    }
                     $cases++
                 }
             }
@@ -81,3 +90,52 @@ foreach ($window in [Drawing.Rectangle]::new(6919,33,300,336),[Drawing.Rectangle
 }
 if (!$reachable.Invoke($null,@($desktop,[Drawing.Rectangle]::new(3124,12,300,336)))) {throw 'Visible window counted as lost'}
 Write-Host "OK - $cases single and multi-display placements, mirror, center, spread and off-screen recovery"
+
+# Regression for two lopsided stacks on a 3440 x 1440 desktop with a 48 px taskbar.
+$spacing = $assembly.GetType('WidgetLayout').GetMethod('ArrangeWithSpacing')
+$six = [Drawing.Size[]]@(foreach ($height in 336,528,474,372,330,322) { [Drawing.Size]::new(300,$height) })
+function Test-WidgetGap([int]$height, [int]$dpi, [int]$requested, [string]$position) {
+    $bounds = [Drawing.Rectangle]::new(-3440*$dpi,40,3440*$dpi,$height*$dpi)
+    $arguments = [object[]]@([Drawing.Rectangle[]]@($bounds),$six,[single]$dpi,
+        [Enum]::Parse($assembly.GetType('Placement'), $position),$requested,$null,$null)
+    $placed = $spacing.Invoke($null, $arguments)
+    $gap = $arguments[6][0]
+    $groups = @($placed | Group-Object -Property X)
+    if ($groups.Count -ne 2 -or $arguments[5] -ne 100) {throw 'Gap added a column or reduced zoom'}
+    foreach ($group in $groups) {
+        $stack = @($group.Group | Sort-Object -Property Top)
+        for ($i=0; $i -lt $stack.Length; $i++) {
+            if (!$bounds.Contains($stack[$i])) {throw "Clipped at $height with gap $requested"}
+            if ($i -gt 0 -and $stack[$i].Top - $stack[$i-1].Bottom -ne $gap*$dpi) {throw 'Unequal vertical gaps'}
+        }
+    }
+    $edges = @($placed | Sort-Object -Property Left)
+    if ($edges[-1].Left - $edges[0].Right -ne $gap*$dpi) {throw 'Unequal horizontal gap'}
+    return $gap
+}
+$auto = Test-WidgetGap 1392 1 0 'Right'
+$short = Test-WidgetGap 1260 1 0 'Right'
+if ($auto -lt 36 -or $auto -le $short -or $short -lt 8) {throw 'Auto does not adapt to available height'}
+foreach ($position in 'Left','Right','Center') {
+    foreach ($value in 4,8,17,28,48,64) {
+        if ((Test-WidgetGap 1392 2 $value $position) -ne $value) {throw "Wrong fixed spacing $value"}
+    }
+}
+if ((Test-WidgetGap 1260 1 64 'Center') -ge 64) {throw 'Oversized spacing was not bounded'}
+if ((Test-WidgetGap 1392 1 999 'Left') -ne $auto) {throw 'Bad setting did not restore Auto'}
+$pair = [Drawing.Rectangle[]]@([Drawing.Rectangle]::new(-1900,0,1800,908),$desktop)
+$both = [object[]]@($pair,$six,[single]1,[Enum]::Parse($assembly.GetType('Placement'),'Left'),0,$null,$null)
+$split = $spacing.Invoke($null, $both)
+if ($both[6].Length -ne 2 -or $both[6][0] -eq $both[6][1]) {throw 'Expected per-monitor auto spacing'}
+Write-Host "OK - $auto px auto at 1392, $short px at 1260, per-monitor gaps, fixed spacing, bounds and DPI"
+
+# Spread fills the screen. A custom gap also sets the four outside insets.
+foreach ($value in 4,21,48,64) {
+    $spreadArgs = [object[]]@([Drawing.Rectangle[]]@($desktop),$six,[single]1,
+        [Enum]::Parse($assembly.GetType('Placement'),'Spread'),$value,$null,$null)
+    $placed = $spacing.Invoke($null, $spreadArgs)
+    $extent = $placed[0]
+    foreach ($r in $placed) { $extent = [Drawing.Rectangle]::Union($extent,$r) }
+    if ($extent -ne [Drawing.Rectangle]::Inflate($desktop,-$value,-$value)) {throw "Spread did not apply $value to each edge"}
+}
+Write-Host 'OK - custom border spacing in Spread'

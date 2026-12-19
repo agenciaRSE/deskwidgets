@@ -4,7 +4,7 @@
 
 Six native desktop widgets for Windows 10/11 in a single light process. No dependencies and no installers: they are compiled with the C# compiler that already ships with .NET Framework 4.8.
 
-**New in [1.5.0](https://github.com/agenciaRSE/deskwidgets/releases/tag/v1.5.0)** · [Arrange widgets](#arrange-widgets) lets you preview a layout, choose a position and spread panels across displays.
+**New in [1.6.0](https://github.com/agenciaRSE/deskwidgets/releases/tag/v1.6.0)** · [Arrange widgets](#arrange-widgets) adapts spacing to the available height on each display or lets you set a fixed gap.
 
 *Preview of the new design with sample data.*
 
@@ -23,12 +23,15 @@ Six native desktop widgets for Windows 10/11 in a single light process. No depen
 
 Click **Arrange** in **System** or right-click the DeskWidgets tray icon and choose **Arrange widgets…**. The tray option works even when the System panel is hidden.
 
-![Display selector and four widget layout previews](docs/arrange.en.png)
+![Display, spacing and layout options](docs/arrange.en.png)
 
-1. If you have more than one monitor, pick a display or **All**. The previews use the colors and sizes of your visible widgets. Switching displays only updates the preview.
-2. Click **Left** or **Right** to group panels in columns along that edge, **Center** to center the group or **Spread out** to distribute panels across the display.
+1. If you have more than one monitor, pick a display or **All**. The previews use the colors and sizes of your visible widgets.
+2. Leave spacing on **Auto** to adapt to each display’s available height. To set a fixed gap between 4 and 64 px, click **−** or **+**. Each click changes the gap by 4 px. Hold **Shift** for 1 px steps.
+3. Click **Left** or **Right** to group panels in columns along that edge, **Center** to center the group or **Spread out** to distribute panels across the display.
 
-One click applies the layout. **Undo** restores the previous positions and sizes. You can also use the arrow keys and **Enter** in the picker, **Ctrl+Z** to undo or **Esc** to close without moving anything.
+Only the preview changes until you choose a position. If space is tight, the picker shows your requested gap and the gap that fits in amber, for example **64→19 px**. DeskWidgets keeps your preference for when more space becomes available. **Spread out** also uses the gap for the outer margins and distributes the remaining space between widgets.
+
+**Undo** restores the previous positions, sizes and spacing. You can also use the arrow keys and **Enter** in the picker, **Ctrl+Z** to undo or **Esc** to close without moving anything.
 
 DeskWidgets remembers the layout and adapts it to each display's work area. Drag any widget to return to manual placement. If disconnecting a monitor leaves widgets outside the desktop, DeskWidgets brings the visible panels back on screen.
 
@@ -135,7 +138,7 @@ Smart App Control (Windows 11) blocks unsigned executables, **even if you compil
 ## Usage
 
 - Drag a widget to move it. The position is saved in `%APPDATA%\DeskWidgets\settings.ini`.
-- Click **[Arrange](#arrange-widgets)** in **System** to choose a position and display for visible widgets.
+- Click **[Arrange](#arrange-widgets)** in **System** to choose a display, spacing and position for visible widgets.
 - The pin in the top-right corner keeps that widget above every window, so you can watch it while you work; another click sends it back to the desktop. It is remembered per widget.
   - If Windows or another app leaves a pinned widget behind normal windows, it comes back to the front by itself without taking your focus. It checks when you switch windows, when something changes its order and every second. If something keeps pushing it down, it tries only every 30 s. It does not compete with other windows that are also "always on top".
   - Each case is recorded in `%APPDATA%\DeskWidgets\pin.log` (about 2 × 256 KB at most): what failed, what was covering it, the active app and the previous one, the last change of order and the last system event (sleep, lock, displays, Explorer). Unpinning also records what was covering the widget. Windows does not say which process changed the order, only whether it came from outside. It stores process names and window classes, never titles.
