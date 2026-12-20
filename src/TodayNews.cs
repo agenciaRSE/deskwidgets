@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Xml;
 
-enum Topic { All, AI, SEO, GEO, Web, Tools, Projects, Saved }
+enum Topic { All, AI, SEO, GEO, Web, Tools, Projects, Custom, Saved }
 
 sealed class Headline
 {
@@ -62,6 +62,7 @@ static class TodayText
             case Topic.Web: return "Web";
             case Topic.Tools: return L.T("Tools", "Herramientas");
             case Topic.Projects: return L.T("Projects", "Proyectos");
+            case Topic.Custom: return L.T("My feeds", "Mis RSS");
             default: return L.T("Saved", "Guardados");
         }
     }
@@ -215,7 +216,7 @@ static class NewsReader
     static Batch Fetch(Feed feed, Batch prior)
     {
         var request = (HttpWebRequest)WebRequest.Create(feed.Address);
-        request.UserAgent = "DeskWidgets/1.7 (+https://github.com/agenciaRSE/deskwidgets)";
+        request.UserAgent = "DeskWidgets/" + Updates.Current.ToString(3) + " (+https://github.com/agenciaRSE/deskwidgets)";
         request.Accept = "application/rss+xml, application/atom+xml, application/xml, text/xml, */*;q=0.1";
         request.Timeout = 11000;
         request.ReadWriteTimeout = 7000;
@@ -287,7 +288,8 @@ static class NewsReader
     {
         return story != null && (int)story.Topic > 0 && (int)story.Topic < (int)Topic.Saved &&
             !string.IsNullOrWhiteSpace(story.Title) && story.Title.Length <= 400 && TodayText.WebLink(story.Url) &&
-            Sources.Any(s => s.Name == story.Source) && story.Published != DateTime.MinValue;
+            (story.Topic == Topic.Custom ? !string.IsNullOrWhiteSpace(story.Source) && story.Source == TodayText.Clean(story.Source, 36) :
+                Sources.Any(s => s.Name == story.Source)) && story.Published != DateTime.MinValue;
     }
 
     internal static List<Headline> Saved()
@@ -297,14 +299,16 @@ static class NewsReader
 
     internal static bool Save(List<Headline> articles) { return Write("saved", articles); }
 
-    internal static Edition Load(bool online)
+    internal static Edition Load(bool online, Interests interests)
     {
+        var sources = interests.Feeds();
+        if (sources.Length == 0) return new Edition();
         var now = DateTime.UtcNow;
         var cached = Read<Batch[]>("feeds") ?? new Batch[0];
-        var batches = new Batch[Sources.Length];
-        Parallel.For(0, Sources.Length, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
+        var batches = new Batch[sources.Length];
+        Parallel.For(0, sources.Length, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
         {
-            Feed feed = Sources[i];
+            Feed feed = sources[i];
             var prior = cached.FirstOrDefault(b => b != null && b.Address == feed.Address && b.Items != null &&
                 b.Checked <= now.AddMinutes(5) && b.Checked >= now.AddDays(-21));
             if (prior != null)
@@ -315,10 +319,21 @@ static class NewsReader
             if (online) try { fresh = Fetch(feed, prior); } catch { }
             batches[i] = fresh ?? prior ?? new Batch { Address = feed.Address, Items = new Headline[0] };
         });
-        if (online && batches.Any(b => b.Online)) Write("feeds", batches);
+        return BuildEdition(batches, interests);
+    }
+
+    internal static void Cache(Edition edition)
+    {
+        if (edition.Online > 0) Write("feeds", edition.Batches);
+    }
+
+    internal static Edition BuildEdition(Batch[] batches, Interests interests)
+    {
+        if (batches.Length == 0) return new Edition();
         var urls = new HashSet<string>(StringComparer.Ordinal);
         var titles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var items = batches.SelectMany(b => b.Items).OrderByDescending(s => s.Published)
+        // A feed's classification can differ from a story's (SEO/GEO, tools/projects).
+        var items = batches.SelectMany(b => b.Items).Where(s => interests.Includes(s.Topic)).OrderByDescending(s => s.Published)
             .Where(s => urls.Add(s.Url) && titles.Add(s.Title)).ToArray();
         return new Edition { Batches = batches, Items = items, Updated = batches.Max(x => x.Checked), Online = batches.Count(x => x.Online) };
     }

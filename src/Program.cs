@@ -91,7 +91,7 @@ static class Program
                 pc.TodayCount = today.Badge;
                 tray.Text = today.TrayText;
             };
-            today.Start(ui);
+            today.Start(ui, menu);
             tray.Text = today.TrayText;
             if (openToday) ui.Post(_ => today.Open(), null);
             cl.Notify += (title, body) => { onBalloon = null; tray.ShowBalloonTip(10000, title, body, ToolTipIcon.Warning); };
@@ -127,6 +127,8 @@ static class Program
         var m = new ContextMenuStrip();
         var iToday = new ToolStripMenuItem(L.T("Today", "Hoy")) { Font = new Font(m.Font, FontStyle.Bold) };
         iToday.Click += (s, e) => pc.BeginInvoke((Action)today.Open);
+        var iBar = new ToolStripMenuItem(L.T("Today button on the taskbar", "Botón Hoy en la barra de tareas"));
+        iBar.Click += (s, e) => pc.BeginInvoke((Action)today.ToggleButton);
         var iNet = new ToolStripMenuItem(L.T("Network widget", "Widget de red"));
         var iPc = new ToolStripMenuItem(L.T("System widget", "Widget de rendimiento"));
         var iCpu = new ToolStripMenuItem(L.T("CPU widget", "Widget de CPU"));
@@ -167,10 +169,11 @@ static class Program
         };
         iRun.Click += (s, e) => SetAutostart(!IsAutostart());
         iExit.Click += (s, e) => { mem.OnExit(); tray.Visible = false; Settings.Save(); Application.Exit(); };
-        m.Items.AddRange(new ToolStripItem[] { iToday, iAi, iFree, new ToolStripSeparator(), iNet, iPc, iCpu, iCodex, iCl, iMem, new ToolStripSeparator(), iArrange, iTop, iRun, iUpdates, iAlert, new ToolStripSeparator(), iExit });
+        m.Items.AddRange(new ToolStripItem[] { iToday, iAi, iFree, new ToolStripSeparator(), iBar, iNet, iPc, iCpu, iCodex, iCl, iMem, new ToolStripSeparator(), iArrange, iTop, iRun, iUpdates, iAlert, new ToolStripSeparator(), iExit });
         m.Opening += (s, e) =>
         {
             iToday.ShortcutKeyDisplayString = today.HasShortcut ? "Ctrl+Alt+W" : "";
+            iBar.Checked = today.ShowButton;
             iNet.Checked = net.Visible;
             iCpu.Checked = cpu.Visible;
             iPc.Checked = pc.Visible;

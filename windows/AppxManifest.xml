@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap uap3 rescap">
+  <Identity Name="DeskWidgets.Windows" Publisher="CN=DeskWidgets" Version="1.8.3.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>DeskWidgets for Windows</DisplayName>
+    <PublisherDisplayName>DeskWidgets</PublisherDisplayName>
+    <Logo>Assets\Store.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22621.0" MaxVersionTested="10.0.28000.0" />
+  </Dependencies>
+  <Resources><Resource Language="en-US" /></Resources>
+  <Applications>
+    <Application Id="Today" Executable="DeskWidgets.Provider.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements AppListEntry="none" DisplayName="DeskWidgets" Description="DeskWidgets for Windows"
+                          BackgroundColor="transparent" Square150x150Logo="Assets\Large.png" Square44x44Logo="Assets\Small.png" />
+      <Extensions>
+        <uap3:Extension Category="windows.appExtension">
+          <uap3:AppExtension Name="com.microsoft.windows.widgets" DisplayName="DeskWidgets" Id="DeskWidgetsToday" PublicFolder="Public">
+            <uap3:Properties>
+              <WidgetProvider>
+                <ProviderIcons><Icon Path="Assets\Store.png" /></ProviderIcons>
+                <Activation><ActivateApplication /></Activation>
+                <Definitions>
+                  <Definition Id="TodayMail" DisplayName="Today · Mail" Description="Unread messages by inbox" AllowMultiple="false">
+                    <Capabilities>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="Assets\Store.png" /></Icons>
+                      <Screenshots><Screenshot Path="Assets\TodayMail.png" DisplayAltText="Sample unread counts" /></Screenshots>
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="TodaySessions" DisplayName="Today · Sessions" Description="Track local Codex and Claude sessions" AllowMultiple="false">
+                    <Capabilities>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="Assets\Store.png" /></Icons>
+                      <Screenshots><Screenshot Path="Assets\TodaySessions.png" DisplayAltText="Sample session status" /></Screenshots>
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="TodayNews" DisplayName="Today · News" Description="Headlines from your topics and RSS feeds" AllowMultiple="false">
+                    <Capabilities>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="Assets\Store.png" /></Icons>
+                      <Screenshots><Screenshot Path="Assets\TodayNews.png" DisplayAltText="Sample headlines" /></Screenshots>
+                    </ThemeResources>
+                  </Definition>
+                </Definitions>
+              </WidgetProvider>
+            </uap3:Properties>
+          </uap3:AppExtension>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>
+</Package>

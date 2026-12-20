@@ -9,6 +9,7 @@ using System.Windows.Forms;
 sealed class TodayController : IDisposable
 {
     readonly TodaySessions sessions = new TodaySessions();
+    readonly TodayBridge windows = new TodayBridge();
     readonly WorkItem.Tracker activity = new WorkItem.Tracker();
     readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer { Interval = 5000 };
     readonly System.Windows.Forms.Timer trayClick = new System.Windows.Forms.Timer { Interval = SystemInformation.DoubleClickTime + 15 };
@@ -19,6 +20,10 @@ sealed class TodayController : IDisposable
     bool disposed, scanning, loaded, started;
     SynchronizationContext ui;
     TodayPanel panel;
+    TodayBar taskbar;
+    string accountFile, interestFile;
+    public Interests Choices = new Interests();
+    public bool InvalidInterests;
 
     public MailSnapshot[] Mail = new MailSnapshot[0];
     public WorkItem[] Work = new WorkItem[0];
@@ -31,14 +36,19 @@ sealed class TodayController : IDisposable
     public bool SessionAlerts { get { return Settings.Bool("today.sessions", true); } }
     public bool MailAlerts { get { return Settings.Bool("today.mail", true); } }
     public bool Headlines { get { return Settings.Bool("today.news", true); } }
-    public string Badge
+    public bool ShowButton { get { return Settings.Bool("today.taskbar", false); } }
+    internal string Unread
     {
         get
         {
-            if (!started || !MailAlerts || Mail.Length == 0 || Mail.Any(m => m.State != MailState.Ready)) return "";
+            if (!MailAlerts || Mail.Length == 0 || Mail.Any(m => m.State != MailState.Ready)) return null;
             long count = Mail.Sum(m => (long)m.Unread);
-            return count == 0 ? "" : "  " + (count > 99 ? "99+" : count.ToString());
+            return count > 99 ? "99+" : count.ToString();
         }
+    }
+    public string Badge
+    {
+        get { string n = Unread; return n == null || n == "0" ? "" : "  " + n; }
     }
 
     public string TrayText
@@ -53,26 +63,61 @@ sealed class TodayController : IDisposable
     }
     public bool HasShortcut { get { return panel != null && panel.HasShortcut; } }
 
-    public void Start(SynchronizationContext context)
+    public void Start(SynchronizationContext context, ContextMenuStrip menu)
     {
         ui = context;
         panel = new TodayPanel(this);
         panel.BindShortcut();
+        taskbar = new TodayBar(context, this, menu);
+        taskbar.Enable(ShowButton);
         clock.Tick += (s, e) => Tick(false);
         trayClick.Tick += (s, e) => { trayClick.Stop(); Toggle(); };
         if (Settings.Bool("today.active", false)) Enable();
+        // The standard install exposes no IPC endpoint for the experimental provider.
+        if (Settings.Bool("today.windows", false)) windows.Start(ui, () =>
+        {
+            if (!started) return; // A user must first enable Today in the desktop app.
+            LoadNews();
+            windows.Publish(this);
+            Tick(false);
+        });
     }
 
     void Enable()
     {
         if (started) return;
         started = true;
-        Mail = Inbox.Load(out InvalidAccounts).Select(x => new MailSnapshot { Account = x }).ToArray();
+        SetAccounts(Inbox.Load(Inbox.PathName, out accountFile, out InvalidAccounts));
+        Choices = Interests.Load(Interests.PathName, out interestFile, out InvalidInterests);
+        clock.Start();
+        Tick(false);
+    }
+
+    void SetAccounts(Inbox[] boxes)
+    {
+        Mail = boxes.Select(x => new MailSnapshot { Account = x }).ToArray();
         nextRead = new DateTime[Mail.Length];
         reading = new bool[Mail.Length];
         trackers = Mail.Select(x => new MailSnapshot.Tracker()).ToArray();
-        clock.Start();
+    }
+
+    internal bool SaveAccounts(Inbox[] boxes)
+    {
+        if (InvalidAccounts || !Inbox.Valid(boxes) || !TodayFiles.Save(Inbox.PathName, boxes, 16384, ref accountFile)) return false;
+        SetAccounts(boxes);
         Tick(false);
+        Repaint();
+        return true;
+    }
+
+    internal bool SaveInterests(Interests value)
+    {
+        if (InvalidInterests || !value.Valid() || !TodayFiles.Save(Interests.PathName, value, 32768, ref interestFile)) return false;
+        Choices = value;
+        News = NewsReader.Load(false, value);
+        nextNews = DateTime.UtcNow.AddSeconds(2);
+        Repaint();
+        return true;
     }
 
     public void ScheduleClick() { trayClick.Stop(); trayClick.Start(); }
@@ -80,27 +125,54 @@ sealed class TodayController : IDisposable
 
     public void Toggle()
     {
+        if (panel.Editing) return;
         if (panel.Visible) panel.Hide(); else Open();
     }
 
-    public void Open()
+    public void ToggleButton()
+    {
+        Change("taskbar", !ShowButton);
+        taskbar.Enable(ShowButton);
+    }
+
+    internal void ClickBar(Screen display)
+    {
+        if (panel.Editing) return;
+        CancelClick();
+        if (panel.Visible && Screen.FromControl(panel).DeviceName == display.DeviceName) panel.Hide();
+        else Open(display);
+    }
+
+    public void Open() { Open(null); }
+
+    void Open(Screen display)
     {
         if (disposed) return;
+        if (panel.IsDisposed)
+        {
+            panel = new TodayPanel(this);
+            panel.BindShortcut();
+        }
         if (!started)
         {
             Settings.SetBool("today.active", true);
             Settings.Save();
             Enable();
         }
+        LoadNews();
+        panel.Present(display);
+        Tick(false);
+    }
+
+    void LoadNews()
+    {
         if (!loaded)
         {
             loaded = true;
             Saved = NewsReader.Saved();
-            News = NewsReader.Load(false);
+            News = NewsReader.Load(false, Choices);
             if (News.Updated != DateTime.MinValue) nextNews = News.Updated.AddMinutes(30);
         }
-        panel.Present();
-        Tick(false);
     }
 
     public void Change(string key, bool value)
@@ -118,6 +190,7 @@ sealed class TodayController : IDisposable
 
     void Repaint()
     {
+        if (windows.Active) windows.Publish(this);
         if (panel != null && panel.Visible) panel.Redraw();
         if (Updated != null) Updated();
     }
@@ -143,10 +216,12 @@ sealed class TodayController : IDisposable
 
     void ScanMail(int index)
     {
-        var box = Mail[index].Account;
+        var current = Mail;
+        var box = current[index].Account;
         reading[index] = true;
         Background(() => InboxReader.Read(box), value =>
         {
+            if (Mail != current) return; // A user edited or removed this account during the read.
             reading[index] = false;
             var snapshot = value ?? new MailSnapshot { Account = box, State = MailState.Unavailable };
             nextRead[index] = DateTime.UtcNow.AddSeconds(box.Type == "gmail" ? 45 : 120);
@@ -185,18 +260,22 @@ sealed class TodayController : IDisposable
     void Tick(bool manual)
     {
         DateTime now = DateTime.UtcNow;
-        if (!scanning && (SessionAlerts || panel.Visible) && (manual || now >= nextWork)) ScanWork();
-        if (MailAlerts || panel.Visible)
+        windows.Expire();
+        bool viewing = panel.Visible || windows.Active;
+        if (!scanning && (SessionAlerts || viewing) && (manual || now >= nextWork)) ScanWork();
+        if (MailAlerts || viewing)
             for (int i = 0; i < Mail.Length; i++)
                 if (!reading[i] && (manual || now >= nextRead[i])) ScanMail(i);
-        if (!panel.Visible) return;
-        if (Headlines && !LoadingNews && (manual || now >= nextNews))
+        if (!viewing) return;
+        if (Headlines && !LoadingNews && (manual || now >= nextNews) && Choices.Feeds().Length != 0)
         {
             LoadingNews = true;
-            Background(() => NewsReader.Load(true), edition =>
+            var choices = Choices;
+            Background(() => NewsReader.Load(true, choices), edition =>
             {
                 LoadingNews = false;
-                if (edition != null) News = edition;
+                if (choices != Choices) return;
+                if (edition != null) { News = edition; NewsReader.Cache(edition); }
                 nextNews = DateTime.UtcNow.AddMinutes(edition == null || edition.Online == 0 ? 5 : 30);
             });
             Repaint();
@@ -225,8 +304,10 @@ sealed class TodayController : IDisposable
     public void Dispose()
     {
         disposed = true;
+        windows.Dispose();
         clock.Dispose();
         trayClick.Dispose();
+        if (taskbar != null) taskbar.Dispose();
         if (panel != null) panel.Dispose();
     }
 }

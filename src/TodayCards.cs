@@ -80,7 +80,7 @@ sealed partial class TodayPanel
                 L.T("Check the local accounts file.", "Revisa el archivo local de cuentas.") :
                 L.T("No inboxes configured on this PC.", "No hay cuentas en este equipo."));
             c.Text(L.T("Set up mail", "Configurar correo"), r.Left + 4, r.Bottom - 44, r.Width - 8, 36, 13, C.Blue, true, 1);
-            Hit("help", L.T("Set up mail", "Configurar correo"), r.Left + 12, r.Bottom - 44, r.Width - 24, 36, MailHelp);
+            Hit("help", L.T("Set up mail", "Configurar correo"), r.Left + 12, r.Bottom - 44, r.Width - 24, 36, () => Configure(Page.Accounts));
             return;
         }
         int perPage = data.Mail.Length;
@@ -214,10 +214,10 @@ sealed partial class TodayPanel
 
     int TopicTabs(C c, Rectangle r)
     {
-        bool wrap = r.Width < 440;
         int line = r.Top + 52;
         int fontSize = r.Width < 490 ? 12 : 13;
-        var tabs = new[] { Topic.All, Topic.AI, Topic.SEO, Topic.GEO, Topic.Web, Topic.Tools, Topic.Projects };
+        var tabs = data.Choices.Tabs().ToArray();
+        bool wrap = tabs.Length > 4 && (r.Width < 440 || tabs.Sum(t => c.Width(TodayText.Label(t), fontSize, true) + 10) > r.Width - 22);
         for (int j = 0; j < (wrap ? 2 : 1); j++)
         {
             var group = !wrap ? tabs : j == 0 ? tabs.Take(4).ToArray() : tabs.Skip(4).ToArray();
@@ -257,11 +257,16 @@ sealed partial class TodayPanel
         if (stories.Length == 0)
         {
             string empty = saved ? L.T("Use the bookmark beside a headline to save it here.", "Pulsa el marcador de una noticia para guardarla aquí.") :
+                data.InvalidInterests ? L.T("Check interests.json on this PC.", "Revisa interests.json en este equipo.") :
+                data.Choices.Feeds().Length == 0 ? L.T("Choose interests in Preferences.", "Elige temas en Preferencias.") :
                 !data.Headlines ? L.T("Enable news in Preferences.", "Activa las noticias en Preferencias.") :
                 data.LoadingNews ? L.T("Checking news sources…", "Consultando fuentes…") :
                 data.News.Items.Length == 0 ? L.T("No connection. Try again with F5.", "Sin conexión. Pulsa F5 para volver a intentarlo.") :
                     L.T("No recent headlines on this topic.", "No hay noticias recientes sobre este tema.");
             Empty(c, Rectangle.FromLTRB(r.Left, top, r.Right, r.Bottom - 30), empty);
+            if (!saved && !data.InvalidInterests && data.Choices.Feeds().Length == 0)
+                SettingsButton(c, "pick-topics", L.T("Choose interests", "Elegir temas"), r.Left + 16,
+                    r.Bottom - 50, r.Width - 32, () => Configure(Page.Interests));
             return;
         }
 
@@ -309,7 +314,7 @@ sealed partial class TodayPanel
         c.Icon("previous", r.Right - 88, r.Top + 19, 16, C.Blue);
         string label = L.T("Back", "Volver");
         c.Text(label, r.Right - 69, r.Top + 8, 60, 36, 13, C.Blue, true);
-        Hit("back", label, r.Right - 94, r.Top + 8, 84, 36, () => { configuring = sources = false; Redraw(); });
+        Hit("back", label, r.Right - 94, r.Top + 8, 84, 36, GoBack);
     }
 
     void Preferences(C c, Rectangle r)
@@ -317,7 +322,7 @@ sealed partial class TodayPanel
         Card(c, r, "settings", L.T("Preferences", "Preferencias"), C.Blue, 90);
         ReturnButton(c, r);
         bool compact = r.Height < 400 || (r.Width < 438 && r.Height < 590);
-        int rowHeight = Math.Min(88, (r.Height - 102) / 4);
+        int rowHeight = Math.Min(84, (r.Height - 112) / 4);
         string[] labels = { L.T("Mail notifications", "Avisos de correo"), L.T("Session notifications", "Avisos de sesiones"),
             L.T("Refresh news", "Actualizar noticias"), L.T("Keep open", "Mantener abierto") };
         string[] details = {
@@ -345,24 +350,24 @@ sealed partial class TodayPanel
                 });
         }
         int end = r.Top + 54 + rowHeight * 4;
-        if (r.Height > 472)
+        if (r.Bottom - end >= 156)
         {
             c.Text(L.T("Mail privacy", "Privacidad del correo"), r.Left + 18, end + 12, r.Width - 36, 22, 14, C.White, true);
             c.Text(L.T("Gmail shows the open inbox tab count. IMAP checks unread headers. Neither source marks mail as read.",
                 "Gmail muestra el contador de la pestaña Recibidos. IMAP consulta cabeceras sin marcar los mensajes como leídos."),
                 r.Left + 18, end + 40, r.Width - 36, 61, 13, C.Muted, false, 0, true);
         }
-        int button = r.Bottom - 41;
-        string link = L.T("Mail setup guide", "Cómo configurar el correo");
-        c.Text(link, r.Left + 18, button, r.Width - 36, 32, 13, C.Blue, true);
-        Hit("help", link, r.Left + 10, button, Math.Min(r.Width - 20, 230), 32, MailHelp);
+        int w = (r.Width - 42) / 2;
+        SettingsButton(c, "accounts", L.T("My accounts", "Mis cuentas"), r.Left + 16, r.Bottom - 50, w, () => Configure(Page.Accounts));
+        SettingsButton(c, "interests", L.T("Interests", "Mis temas"), r.Right - w - 16, r.Bottom - 50, w, () => Configure(Page.Interests));
     }
 
     void DrawSources(C c, Rectangle r)
     {
         Card(c, r, "news", L.T("Sources", "Fuentes"), C.Purple, 90);
         ReturnButton(c, r);
-        var list = NewsReader.Sources;
+        var list = data.Choices.Feeds();
+        if (list.Length == 0) Empty(c, r, L.T("Choose interests in Preferences.", "Elige temas en Preferencias."));
         int perPage = Math.Max(1, (r.Height - 98) / 49);
         sourceOffset = Pager(c, r, "source", list.Length, sourceOffset, perPage, n => sourceOffset = n, out wheelSources);
         for (int i = 0; i < perPage && i + sourceOffset < list.Length; i++)

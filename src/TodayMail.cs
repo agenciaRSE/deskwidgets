@@ -33,26 +33,36 @@ sealed class Inbox
         }
     }
 
-    internal static Inbox[] Load(out bool invalid)
+    internal static readonly string PathName = Path.Combine(NewsReader.Folder, "accounts.json");
+
+    internal static Inbox[] Load(string path, out string raw, out bool invalid)
     {
         invalid = false;
-        string path = Path.Combine(NewsReader.Folder, "accounts.json");
-        if (!File.Exists(path)) return new Inbox[0];
+        raw = null;
         try
         {
-            if (new FileInfo(path).Length > 16384) throw new InvalidDataException();
-            var boxes = new JavaScriptSerializer().Deserialize<Inbox[]>(File.ReadAllText(path));
-            if (boxes == null || boxes.Length > 4) throw new InvalidDataException();
-            foreach (var b in boxes)
-            {
-                if (b == null || (b.Type != "imap" && b.Type != "gmail") ||
-                    string.IsNullOrWhiteSpace(b.Address) || new MailAddress(b.Address).Address != b.Address ||
-                    string.IsNullOrWhiteSpace(b.Name)) throw new InvalidDataException();
-                b.Name = TodayText.Clean(b.Name, 32);
-            }
+            raw = TodayFiles.Read(path, 16384);
+            if (raw == null) return new Inbox[0];
+            var boxes = new JavaScriptSerializer().Deserialize<Inbox[]>(raw);
+            if (!Valid(boxes)) throw new InvalidDataException();
+            foreach (var b in boxes) b.Name = TodayText.Clean(b.Name, 32);
             return boxes;
         }
         catch { invalid = true; return new Inbox[0]; }
+    }
+
+    internal static bool Valid(Inbox[] boxes)
+    {
+        if (boxes == null || boxes.Length > 4) return false;
+        var addresses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var b in boxes)
+        {
+            if (b == null || (b.Type != "imap" && b.Type != "gmail") || string.IsNullOrWhiteSpace(b.Address) ||
+                b.Address.Length > 254 || !addresses.Add(b.Address) || TodayText.Clean(b.Name, 32).Length == 0) return false;
+            try { if (new MailAddress(b.Address).Address != b.Address) return false; }
+            catch (FormatException) { return false; }
+        }
+        return true;
     }
 }
 
@@ -135,7 +145,7 @@ static class InboxReader
     }
     public sealed class Part { public string text { get; set; } }
 
-    static bool FileAt(string path, string expectedName)
+    internal static bool FileAt(string path, string expectedName)
     {
         return !string.IsNullOrEmpty(path) && Regex.IsMatch(path, @"^[A-Za-z]:[\\/]") &&
             path.IndexOfAny(new[] { '"', '\r', '\n' }) < 0 && File.Exists(path) &&
@@ -189,7 +199,7 @@ static class InboxReader
             {
                 var response = proc.StandardOutput.ReadToEndAsync();
                 proc.BeginErrorReadLine();
-                proc.StandardInput.WriteLine(@"{""jsonrpc"":""2.0"",""id"":1,""method"":""initialize"",""params"":{""protocolVersion"":""2025-06-18"",""capabilities"":{},""clientInfo"":{""name"":""DeskWidgets"",""version"":""1.7""}}}");
+                proc.StandardInput.WriteLine(@"{""jsonrpc"":""2.0"",""id"":1,""method"":""initialize"",""params"":{""protocolVersion"":""2025-06-18"",""capabilities"":{},""clientInfo"":{""name"":""DeskWidgets"",""version"":""" + Updates.Current.ToString(3) + @"""}}}");
                 proc.StandardInput.WriteLine(@"{""jsonrpc"":""2.0"",""method"":""notifications/initialized""}");
                 proc.StandardInput.WriteLine(@"{""jsonrpc"":""2.0"",""id"":2,""method"":""tools/call"",""params"":{""name"":""search_emails"",""arguments"":{""folder"":""INBOX"",""unseen_only"":true,""limit"":100}}}");
                 proc.StandardInput.Close();

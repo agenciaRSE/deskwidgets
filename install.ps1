@@ -1,7 +1,7 @@
 ﻿# Per-user install (no admin): builds, copies to %LOCALAPPDATA%\Programs\DeskWidgets,
 # adds a Start menu shortcut, starts with Windows and launches it.
 # Uninstall: .\install.ps1 -Uninstall
-param([switch]$Uninstall, [switch]$AutoUpdate)
+param([switch]$Uninstall, [switch]$AutoUpdate, [switch]$TodayButton)
 $ErrorActionPreference = 'Stop'
 
 # Same language rule as the app (src\Lang.cs): Spanish on a Spanish, Catalan, Galician or Basque Windows.
@@ -19,9 +19,17 @@ $psArgs = "-NoProfile -Sta -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$
 $conhost = Join-Path $env:WINDIR 'System32\conhost.exe'
 $hostArgs = "--headless `"$ps`" $psArgs"
 
-# The app runs inside powershell.exe, so find it by the launcher in its command line.
+# Compile before stopping a working installation. Only stop this user's actual
+# installed launcher and child, never a shell inspecting files or running tests.
+if (!$Uninstall) {
+    & (Join-Path $PSScriptRoot 'build.ps1')
+    if ($LASTEXITCODE -ne 0) { throw (T 'The build failed.' 'La compilación falló.') }
+}
+$launcher = [regex]::Escape((Join-Path $dir 'DeskWidgets.ps1'))
+$pattern = '\s-File\s+"?' + $launcher + '"?(?:\s+-(?:Child|Today))*\s*$'
 Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" |
-    Where-Object { $_.CommandLine -like '*DeskWidgets.ps1*' } |
+    Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match $pattern } |
+    Sort-Object { $_.CommandLine -match '\s-Child\b' } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 Start-Sleep -Milliseconds 500
 
@@ -32,9 +40,6 @@ if ($Uninstall) {
     Write-Host (T 'DeskWidgets uninstalled. The settings are still in %APPDATA%\DeskWidgets.' 'DeskWidgets desinstalado. Los ajustes siguen en %APPDATA%\DeskWidgets.')
     return
 }
-
-& (Join-Path $PSScriptRoot 'build.ps1')
-if ($LASTEXITCODE -ne 0) { throw (T 'The build failed.' 'La compilación falló.') }
 
 New-Item -ItemType Directory -Force $dir | Out-Null
 Copy-Item (Join-Path $PSScriptRoot 'DeskWidgets.dll'), (Join-Path $PSScriptRoot 'DeskWidgets.ps1') $dir -Force
@@ -68,13 +73,15 @@ $s.Save()
 
 Set-ItemProperty -Path $run -Name DeskWidgets -Value "`"$conhost`" $hostArgs"
 # Only opt in explicitly. A regular upgrade preserves the user's choice.
-if ($AutoUpdate) {
+if ($AutoUpdate -or $TodayButton) {
     $settingsDir = Join-Path $env:APPDATA 'DeskWidgets'
     New-Item -ItemType Directory -Force $settingsDir | Out-Null
     $ini = Join-Path $settingsDir 'settings.ini'
     $lines = @()
-    if (Test-Path $ini) { $lines = @([IO.File]::ReadAllLines($ini) | Where-Object { $_ -notmatch '^updates\.auto=' }) }
-    [IO.File]::WriteAllLines($ini, [string[]]($lines + 'updates.auto=1'))
+    if (Test-Path $ini) { $lines = @([IO.File]::ReadAllLines($ini)) }
+    if ($AutoUpdate) { $lines = @($lines -notmatch '^updates\.auto=') + 'updates.auto=1' }
+    if ($TodayButton) { $lines = @($lines -notmatch '^today\.taskbar=') + 'today.taskbar=1' }
+    [IO.File]::WriteAllLines($ini, [string[]]$lines)
 }
 Start-Process $conhost $hostArgs -WindowStyle Hidden
 Write-Host (T "Installed in $dir (starts with Windows)." "Instalado en $dir (inicia con Windows).")

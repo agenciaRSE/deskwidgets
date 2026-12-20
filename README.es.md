@@ -4,7 +4,7 @@
 
 Seis widgets nativos de escritorio para Windows 10/11 y el panel Hoy comparten un proceso. Se compilan con el compilador de C# incluido en .NET Framework 4.8.
 
-**Nuevo en la versión 1.7.0** · [Hoy](#hoy) reúne el correo, las sesiones de Codex y Claude y la actualidad en un panel que puedes abrir desde cualquier pantalla.
+**Nuevo en la versión 1.8.3** · [Hoy](#hoy) tiene un botón opcional en la barra de tareas. Cada usuario de Windows puede configurar sus cuentas, elegir temas y añadir fuentes RSS o Atom desde el panel.
 
 *Vista previa del nuevo diseño con datos de ejemplo.*
 
@@ -21,15 +21,19 @@ Seis widgets nativos de escritorio para Windows 10/11 y el panel Hoy comparten u
 
 ## Hoy
 
-Abre **Hoy** con un clic en la bandeja de Windows, desde **Sistema** o con **Ctrl + Alt + W** si el atajo está disponible. Con el instalador también aparece en Inicio. **Esc** cierra el panel y **F5** actualiza los datos.
+Para abrir **Hoy** con un clic desde la barra, haz clic derecho en el icono de DeskWidgets en la bandeja y activa **Botón Hoy en la barra de tareas**. Aparece en el hueco izquierdo de las barras centradas si hay espacio y el botón Widgets de Microsoft está oculto. Vuelve a pulsarlo para cerrar el panel.
+
+También puedes usar el icono de la bandeja, **Sistema**, el acceso directo de Inicio o **Ctrl + Alt + W** si está disponible. **Esc** cierra el panel y **F5** actualiza los datos.
 
 ![Panel Hoy con correo, sesiones y actualidad de ejemplo](docs/today-es.png)
 
-- **Correo** muestra el contador de la pestaña Recibidos de Gmail y las cabeceras sin leer mediante un conector IMAP local ya configurado. [Cómo añadir las cuentas](docs/today.md#correo-en-este-equipo).
+- **Correo** empieza sin cuentas. En **Preferencias → Mis cuentas** puedes añadir hasta cuatro buzones. Gmail muestra el contador de la pestaña Recibidos abierta. IMAP requiere un conector local ya configurado. [Cómo añadir las cuentas](docs/today.md#correo-en-este-equipo).
 - **Sesiones** muestra la actividad de Codex y Claude Code. Puedes recibir avisos al terminar un turno o cuando una sesión necesite tu respuesta. Pulsa el contador para ver solo las activas.
-- **Actualidad** recoge noticias de IA, SEO, GEO, desarrollo web, herramientas y proyectos. Filtra por tema, guarda artículos y consulta el estado de cada fuente.
+- **Actualidad** empieza con IA, SEO, GEO, desarrollo web, herramientas y proyectos. Desde **Preferencias → Mis temas** puedes desactivar cualquiera y añadir hasta ocho fuentes propias en **Mis fuentes RSS**.
 
 Los avisos se activan al abrir Hoy por primera vez. Puedes silenciar el correo y las sesiones por separado. [Controles, privacidad y límites](docs/today.md#hoy).
+
+**Win + W** conserva el panel original de Windows. La instalación normal de DeskWidgets no modifica ese panel ni requiere el modo de desarrollador. [Acerca del proveedor experimental de Windows 11](docs/windows.md#español).
 
 ## Ordenar widgets
 

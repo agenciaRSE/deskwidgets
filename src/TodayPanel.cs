@@ -27,6 +27,10 @@ sealed partial class TodayPanel : Form
     int width, height, workOffset, newsOffset, mailOffset, sourceOffset;
     int mailIndex = -1;
     bool pinned, configuring, sources, activeOnly, building;
+    internal bool Editing { get; private set; }
+    enum Page { Preferences, Accounts, Interests, Channels }
+    Page preferences;
+    int channelOffset;
     int section;
     Topic topic;
     string message;
@@ -60,6 +64,9 @@ sealed partial class TodayPanel : Form
     protected override void WndProc(ref Message m)
     {
         if (m.Msg == 0x312 && m.WParam.ToInt32() == ShortcutId) { data.Toggle(); return; }
+        // A shell WM_CLOSE can arrive without a WinForms UserClosing reason.
+        // Keep the handle that owns the shortcut until the controller exits.
+        if (m.Msg == 0x10 && !Disposing && !IsDisposed) { if (!Editing) Hide(); return; }
         base.WndProc(ref m);
         if ((m.Msg == 0x7e || m.Msg == 0x2e0) && Visible && !IsDisposed)
             BeginInvoke((Action)(() => { if (Visible) Fit(Screen.FromControl(this).WorkingArea); }));
@@ -83,15 +90,18 @@ sealed partial class TodayPanel : Form
         Redraw();
     }
 
-    public void Present()
+    public void Present(Screen display)
     {
+        if (Editing) return;
         if (!Visible)
         {
             mailIndex = -1;
+            preferences = Page.Preferences;
             configuring = sources = false;
-            Fit(Screen.FromPoint(Cursor.Position).WorkingArea);
+            Fit((display ?? Screen.FromPoint(Cursor.Position)).WorkingArea);
             Show();
         }
+        else if (display != null) Fit(display.WorkingArea);
         else Redraw();
         Activate();
         BringToFront();
@@ -100,7 +110,7 @@ sealed partial class TodayPanel : Form
     protected override void OnDeactivate(EventArgs e)
     {
         base.OnDeactivate(e);
-        if (!pinned && Visible && !Disposing) Hide();
+        if (!pinned && !Editing && Visible && !Disposing) Hide();
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -113,7 +123,7 @@ sealed partial class TodayPanel : Form
     {
         if (key == Keys.Escape)
         {
-            if (configuring || sources) { configuring = sources = false; Redraw(); }
+            if (configuring || sources) GoBack();
             else if (mailIndex >= 0) { mailIndex = -1; Redraw(); }
             else Hide();
             return true;
@@ -289,14 +299,18 @@ sealed partial class TodayPanel : Form
                 data.Change("keep", pinned);
             });
         HeaderButton(c, "settings", L.T("Preferences", "Preferencias"), action - 38, top / 2 - 17, configuring,
-            () => { configuring = !configuring; sources = false; Redraw(); });
+            () => { preferences = Page.Preferences; configuring = !configuring; sources = false; Redraw(); });
         HeaderButton(c, "close", L.T("Close", "Cerrar") + " · Esc", action, top / 2 - 17, false, Hide);
 
         if (configuring || sources)
         {
             int w = Math.Min(full, 650);
             var card = new Rectangle((width - w) / 2, top, w, bottom - top);
-            if (sources) DrawSources(c, card); else Preferences(c, card);
+            if (sources) DrawSources(c, card);
+            else if (preferences == Page.Accounts) Accounts(c, card);
+            else if (preferences == Page.Interests) Topics(c, card);
+            else if (preferences == Page.Channels) Channels(c, card);
+            else Preferences(c, card);
         }
         else
         {
@@ -358,7 +372,7 @@ sealed partial class TodayPanel : Form
         c.Dot(pad + 6, foot + 17, 3, data.LoadingNews ? C.Blue : stale || !data.Headlines ? C.Gold : C.Green);
         string more = L.T("Sources", "Fuentes");
         if (data.News.Batches.Length > 0 && !narrow && data.News.Online > 0)
-            more += "  " + data.News.Online + "/" + NewsReader.Sources.Length;
+            more += "  " + data.News.Online + "/" + data.News.Batches.Length;
         int moreWidth = (int)c.Width(more, 12, true) + 24;
         int moreX = narrow ? width - pad - moreWidth : pad + Math.Min(270, (int)c.Width(state, 12, false) + 36);
         c.Text(state, pad + 17, foot, moreX - pad - 19, 34, 12, C.Muted);

@@ -132,7 +132,7 @@ public static class TodayTests
             Click(panel, "mail-1");
             Layout(panel, 980, 754, 1.25f, "messages-" + language);
             Click(panel, "back-mail");
-            foreach (var t in Enum.GetValues(typeof(Topic)).Cast<Topic>().Where(t => t != Topic.Saved))
+            foreach (var t in data.Choices.Tabs())
             {
                 Click(panel, "tab-" + t);
                 Check(Get<Topic>(panel, "topic") == t, "Topic " + t);
@@ -148,7 +148,7 @@ public static class TodayTests
                 foreach (float dpi in new[] { 1f, 1.25f, 1.5f, 2f })
                 {
                     bool mobile = size.Width < 832;
-                    string tag = dpi == 1 && (size.Width == 390 && size.Height > 800 || size.Width == 320 || size.Width == 844) ?
+                    string tag = dpi == 1 && (size.Width == 390 && size.Height > 800 || size.Width == 320 || size.Width == 844 || size.Width == 980) ?
                         language + "-" + size.Width + "-" : "";
                     Set(panel, "section", 0);
                     Layout(panel, size.Width, size.Height, dpi, tag.Length > 0 ? tag + "activity" : "");
@@ -164,12 +164,37 @@ public static class TodayTests
                     }
                     Click(panel, "settings");
                     Layout(panel, size.Width, size.Height, dpi, tag.Length > 0 ? tag + "settings" : "");
+                    foreach (var page in new[] { "accounts", "interests" })
+                    {
+                        Click(panel, page);
+                        Layout(panel, size.Width, size.Height, dpi, tag.Length > 0 ? tag + page : "");
+                        if (page == "interests")
+                        {
+                            Click(panel, "channels");
+                            Layout(panel, size.Width, size.Height, dpi, tag.Length > 0 ? tag + "channels" : "");
+                            Click(panel, "back");
+                        }
+                        Click(panel, "back");
+                    }
                     Click(panel, "back");
                     Click(panel, "sources");
                     Layout(panel, size.Width, size.Height, dpi, tag.Length > 0 ? tag + "sources" : "");
                     Click(panel, "back");
                 }
             }
+            data.Choices = new Interests { Selected = new Topic[0] };
+            foreach (var t in new[] { Topic.Web, Topic.Tools, Topic.Projects, Topic.AI, Topic.GEO, Topic.SEO })
+            {
+                Layout(panel, 320, 406, 1, "");
+                data.Choices = data.Choices.Toggle(t);
+            }
+            data.Choices.Channels = new[] { new Interests.Channel { Name = "Photo", Url = "https://example.org/feed" } };
+            Layout(panel, 390, 844, 1, "");
+            Layout(panel, 980, 754, 1, "");
+            Click(panel, "tab-Custom");
+            Check(Get<Topic>(panel, "topic") == Topic.Custom, "Personal feed");
+            Click(panel, "tab-All");
+            data.Choices = new Interests();
             data.Mail[0].State = MailState.OpenInbox;
             data.Mail[1].State = MailState.Unavailable;
             data.Mail[1].Messages = new MailHeader[0];
@@ -178,6 +203,16 @@ public static class TodayTests
             Layout(panel, 980, 754, 1, "offline-" + language);
             data.Mail = new MailSnapshot[0];
             Layout(panel, 844, 420, 1, "");
+            Click(panel, "help");
+            Check(Get<object>(panel, "preferences").ToString() == "Accounts", "A new user can add an account in the panel");
+            Set(panel, "configuring", false);
+            data.Choices = new Interests { Selected = new Topic[0] };
+            Layout(panel, 980, 754, 1, language + "-980-empty");
+            Click(panel, "pick-topics");
+            Check(Get<object>(panel, "preferences").ToString() == "Interests", "Choose news when all categories are off");
+            Set(panel, "configuring", false);
+            Set(panel, "section", 2);
+            Layout(panel, 390, 844, 1, language + "-390-empty");
             foreach (var bounds in new[] { new Rectangle(-3840, -180, 1536, 912), new Rectangle(0, 0, 3440, 1392), new Rectangle(0, 0, 800, 600) })
                 Check(bounds.Contains(TodayPanel.Placement(bounds, 1.5f)), "Placement outside monitor");
         }
@@ -309,12 +344,215 @@ public static class TodayTests
         finally { File.Delete(path); }
     }
 
+
+    static void CheckButton()
+    {
+        foreach (float dpi in new[] { 1f, 1.25f, 1.5f, 2f, 2.5f })
+        {
+            var screen = new Rectangle(-3840, -180, 1536, 960);
+            int h = (int)(48 * dpi);
+            var bar = new Rectangle(screen.Left, screen.Bottom - h, screen.Width, h);
+            var target = TodayBar.Placement(screen, bar, 620, dpi);
+            Check(bar.Contains(target) && target.Height == 40 * dpi && target.Width == 144 * dpi, "Button scale / secondary monitor");
+            var compact = TodayBar.Placement(screen, bar, (int)(90 * dpi), dpi);
+            Check(bar.Contains(compact) && compact.Height == compact.Width, "Compact button");
+            Check(TodayBar.Placement(screen, bar, (int)(50 * dpi), dpi).IsEmpty, "Do not cover Start");
+            bar.Offset(0, 5);
+            Check(TodayBar.Placement(screen, bar, 620, dpi).IsEmpty, "Wait for taskbar animation");
+        }
+        foreach (bool es in new[] { true, false })
+        using (var data = ExampleFor(es))
+        using (var menu = new ContextMenuStrip())
+        using (var form = new TodayBarWindow(data, menu))
+        {
+            var lang = es ? "es" : "en";
+            foreach (bool light in new[] { false, true })
+            foreach (int width in new[] { 144, 40 })
+            {
+                form.ClientSize = new Size(width, 40);
+                form.UpdateContent(light, 1);
+                var b = (TodayButton)form.Controls[0];
+                Check(b.AccessibleName.Contains("14") && b.AccessibleName.Contains("2"), "Mail and session summary");
+                Check(!b.AccessibleName.Contains("Estudio") && !b.AccessibleName.Contains("@"), "No account names on taskbar");
+                Check(b.Page.Size == form.ClientSize && !form.ShowInTaskbar && b.Run != null, "Button interaction");
+                if (save) b.Page.Save(Path.Combine(folder, "button-" + lang + (light ? "-light-" : "-dark-") + width + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+            }
+            data.Mail[0].Unread = 101;
+            Check(data.Unread == "99+" && data.Badge.Contains("99+"), "Capped count");
+            data.Mail[0].State = MailState.OpenInbox;
+            Check(data.Unread == null && data.Badge == "", "Incomplete mail readings");
+            data.Mail[0].State = MailState.Ready;
+            data.Mail[0].Unread = data.Mail[1].Unread = 0;
+            Check(data.Unread == "0" && data.Badge == "", "Zero count vs unknown");
+            data.WorkReady = false;
+            form.ClientSize = new Size(144, 40);
+            form.UpdateContent(false, 1);
+            Check(form.Controls[0].AccessibleName.Contains(es ? "Al día" : "Up to date"), "No false unread label");
+            data.WorkReady = true;
+            data.Work[0].State = WorkState.Waiting;
+            form.ClientSize = new Size(216, 60);
+            form.UpdateContent(false, 1.5f);
+            var button = (TodayButton)form.Controls[0];
+            Check(button.AccessibleName.Contains(es ? "en espera" : "waiting"), "Waiting sessions take precedence");
+            if (save) button.Page.Save(Path.Combine(folder, "button-" + lang + "-waiting.png"), System.Drawing.Imaging.ImageFormat.Png);
+        }
+    }
+
+    static void SettingsAndPrivacy()
+    {
+        using (var data = ExampleFor(true))
+        {
+            data.Mail[0].Account.Name = data.Mail[0].Account.Address;
+            string json = TodayBridge.Describe(data);
+            Check(json.Contains("Gmail") && json.Contains("Agencia Sur") && json.Contains("Codex"), "Windows card fields");
+            Check(!json.Contains("@") && !json.Contains("://") && !json.Contains("example.org"), "No addresses or links on the bridge");
+            foreach (var m in data.Mail.SelectMany(x => x.Messages ?? new MailHeader[0]))
+                Check(!json.Contains(m.from) && !json.Contains(m.subject), "No email headers on the bridge");
+            foreach (var w in data.Work)
+                Check(!json.Contains(w.Id) && !json.Contains(w.Title), "No project names or session IDs on the bridge");
+        }
+        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".json");
+        bool invalid;
+        string original;
+        var mail = new[] { Account("Demo", true, 0).Account };
+        try
+        {
+            Check(Inbox.Load(path, out original, out invalid).Length == 0 && !invalid && original == null, "No mail without opt-in");
+            Check(!Inbox.Valid(new[] { mail[0], mail[0] }) && !Inbox.Valid(Enumerable.Repeat(mail[0], 5).ToArray()), "Reject duplicates and excess inboxes");
+            Check(!Inbox.Valid(new[] { new Inbox { Name = " ", Type = "gmail", Address = "a@example.org" } }), "Reject empty names");
+            Check(TodayFiles.Save(path, mail, 16384, ref original), "Save local account");
+            Check(!File.ReadAllText(path).ToLowerInvariant().Contains("password"), "No password storage");
+            Check(Inbox.Load(path, out original, out invalid).Single().Address == mail[0].Address && !invalid, "Account round trip");
+            File.WriteAllText(path, "external change");
+            Check(!TodayFiles.Save(path, mail, 16384, ref original) && File.ReadAllText(path) == "external change", "Do not overwrite other edits");
+            Check(Inbox.Load(path, out original, out invalid).Length == 0 && invalid, "Invalid local file");
+            var bad = Interests.Load(path, out original, out invalid);
+            Check(invalid && bad.Feeds().Length == 0, "Invalid profile makes no network requests");
+            File.Delete(path);
+            var choices = Interests.Load(path, out original, out invalid);
+            Check(!invalid && choices.Feeds().Length == NewsReader.Sources.Length, "New user defaults");
+            choices = choices.Toggle(Topic.SEO).Toggle(Topic.Projects);
+            Check(!choices.Tabs().Contains(Topic.Projects) && choices.Feeds().All(f => f.Topic != Topic.SEO && f.Topic != Topic.Projects),
+                "Disabled topics skip network and tabs");
+            var feed = new Interests.Channel { Name = "Music", Url = "https://example.org/music.xml" };
+            choices.Channels = new[] { feed };
+            Check(choices.Valid() && choices.Tabs().Contains(Topic.Custom) && choices.Feeds().Last().Address == feed.Url, "Other interests");
+            Check(TodayFiles.Save(path, choices, 32768, ref original), "Save preferences");
+            var roundtrip = Interests.Load(path, out original, out invalid);
+            Check(!invalid && roundtrip.Feeds().Length == choices.Feeds().Length && !roundtrip.Includes(Topic.SEO), "Interests round trip");
+            var batch = new NewsReader.Batch { Items = new[] {
+                new Headline { Topic = Topic.Projects, Url = "https://example.org/a", Title = "A" },
+                new Headline { Topic = Topic.Custom, Url = "https://example.org/b", Title = "B" } } };
+            Check(NewsReader.BuildEdition(new[] { batch }, choices).Items.Single().Title == "B", "Filter reclassified stories");
+            foreach (string value in new[] { "https://127.0.0.1/blog", "file:///test", "http://example.org", "https://user:test@example.org", "https://localhost/", "https://example.org/#rss" })
+            { feed.Url = value; Check(!choices.Valid(), "Reject private or malformed feed"); }
+        }
+        finally { if (File.Exists(path)) File.Delete(path); }
+    }
+
+    // Exercise the real editor callbacks without touching a Windows profile or the network.
+    static void EditProfile(bool feed)
+    {
+        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".json");
+        string other = path + ".other";
+        string original = null, second;
+        bool bad;
+        try
+        {
+            for (int step = 0; step < 3; step++)
+            {
+                Inbox inbox = feed ? null : Inbox.Load(path, out original, out bad).SingleOrDefault();
+                var channel = feed ? Interests.Load(path, out original, out bad).Channels.SingleOrDefault() : null;
+                using (var form = new TodayEditor(inbox, channel, feed, 390, 844))
+                {
+                    int commits = 0;
+                    form.Save = remove =>
+                    {
+                        commits++;
+                        Check(remove == (step == 2), "Only remove on request");
+                        object value = feed ? (object)new Interests { Selected = new Topic[0],
+                            Channels = remove ? new Interests.Channel[0] : new[] { form.Channel } } :
+                            remove ? new Inbox[0] : new[] { form.Account };
+                        Check(TodayFiles.Save(path, value, 16384, ref original), "Persist editor callback");
+                        return null;
+                    };
+                    var name = form.Controls.Find("label", true).Single();
+                    var address = form.Controls.Find("address", true).Single();
+                    if (step > 0) Check(name.Text == "Demo " + (step - 1), "Read previous editor value");
+                    if (step == 2)
+                    {
+                        var delete = typeof(TodayEditor).GetMethod("Delete", Instance);
+                        delete.Invoke(form, null);
+                        Check(commits == 0, "One click does not remove a profile item");
+                        delete.Invoke(form, null);
+                    }
+                    else
+                    {
+                        var submit = typeof(TodayEditor).GetMethod("Submit", Instance);
+                        name.Text = "Demo " + step;
+                        address.Text = feed ? "http://localhost" : "bad-address";
+                        submit.Invoke(form, null);
+                        Check(commits == 0, "Do not submit invalid input");
+                        address.Text = feed ? "https://example.org/stories" : "reader@example.org";
+                        submit.Invoke(form, null);
+                    }
+                    Check(commits == 1 && form.DialogResult == DialogResult.OK, "Successful editor action");
+                }
+                Check(Inbox.Load(other, out second, out bad).Length == 0 && !bad, "No mail in a second profile");
+                var separate = Interests.Load(other, out second, out bad);
+                Check(separate.Channels.Length == 0 && separate.Selected.Length == 6 && !bad, "Other profile keeps its defaults");
+            }
+            if (feed) Check(Interests.Load(path, out original, out bad).Feeds().Length == 0 && !bad, "No feeds after removal");
+            else Check(Inbox.Load(path, out original, out bad).Length == 0 && !bad, "No inboxes after removal");
+        }
+        finally { if (File.Exists(path)) File.Delete(path); }
+    }
+
+    static void Editors()
+    {
+        EditProfile(false);
+        EditProfile(true);
+        foreach (bool es in new[] { true, false })
+        foreach (int w in new[] { 390, 980 })
+        foreach (string mode in new[] { "gmail", "imap", "rss" })
+        {
+            L.Es = es;
+            var account = mode == "rss" ? null : Account("Demo", mode == "gmail", 0).Account;
+            var channel = mode != "rss" ? null : new Interests.Channel { Name = "Blog", Url = "https://example.org/feed/" };
+            using (var form = new TodayEditor(account, channel, mode == "rss", w, w == 390 ? 844 : 754))
+            {
+                var h = form.Handle;
+                Check(form.Width <= w && form.Height <= (w == 390 ? 844 : 754), "Editor on screen");
+                foreach (Control element in form.Controls)
+                    Check(form.ClientRectangle.Contains(element.Bounds), "Form layout " + mode + " " + element.Name);
+                Check(form.Controls.OfType<Button>().All(b => !string.IsNullOrEmpty(b.AccessibleName)), "Editor actions");
+                Check(!form.Controls.Find("password", true).Any(), "No password fields");
+                if (save)
+                using (var bmp = new Bitmap(form.Width, form.Height))
+                {
+                    form.Opacity = 0;
+                    form.StartPosition = FormStartPosition.Manual;
+                    form.Location = new Point(-26000, -26000);
+                    form.Show();
+                    form.PerformLayout();
+                    form.DrawToBitmap(bmp, new Rectangle(0, 0, bmp.Width, bmp.Height));
+                    form.Hide();
+                    Check(bmp.GetPixel(bmp.Width / 2, 60).ToArgb() != TodaySurface.Canvas.ToArgb(), "Missing editor fields");
+                    bmp.Save(Path.Combine(folder, (es ? "es" : "en") + "-" + w + "-" + mode + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+                }
+            }
+        }
+    }
+
     public static string Run(string path, bool screenshots)
     {
         folder = path;
         save = screenshots;
         checks = 0;
         Accounts();
+        SettingsAndPrivacy();
+        CheckButton();
+        Editors();
         Activity();
         Feeds();
         Render();

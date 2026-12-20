@@ -7,7 +7,7 @@ using System.Windows.Forms;
 
 // A shared backing surface keeps text, icons and native button rectangles aligned
 // at fractional DPI. Buttons still expose a name, focus and a default action.
-sealed class TodayButton : Button
+class TodayButton : Button
 {
     internal Action Run;
     internal Bitmap Page;

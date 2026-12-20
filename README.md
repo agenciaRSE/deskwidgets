@@ -4,7 +4,7 @@
 
 Six native Windows 10/11 desktop widgets and the Today panel share one process. Build with the C# compiler included in .NET Framework 4.8.
 
-**New in 1.7.0** · [Today](#today) brings mail, Codex and Claude sessions and news into a panel that opens on any display.
+**New in 1.8.3** · [Today](#today) has an optional taskbar button. Each Windows user can set up inboxes, choose topics and add RSS or Atom feeds in the panel.
 
 *Preview of the new design with sample data.*
 
@@ -21,15 +21,19 @@ Six native Windows 10/11 desktop widgets and the Today panel share one process. 
 
 ## Today
 
-Click the tray icon once, choose **Today** in System or press **Ctrl + Alt + W** when available. The installer also adds a Start menu shortcut. **Esc** closes the board and **F5** refreshes it.
+Right-click the DeskWidgets tray icon and enable **Today button on the taskbar**. The button appears in the left margin of a centered taskbar if there is enough room and the Microsoft Widgets button is hidden. Click to open Today on that screen. Click again to close it.
+
+You can also use the tray icon, **System**, the Start menu shortcut or **Ctrl + Alt + W** when available. **Esc** closes the panel and **F5** refreshes it.
 
 ![Today with sample inboxes, sessions and news](docs/today-en.png)
 
-- **Mail** shows the unread count from a Gmail inbox tab and unread headers from an existing local IMAP connector. [Add accounts](docs/today.md#email-setup).
+- **Mail** starts with no accounts. Use **Preferences → My accounts** to add up to four inboxes. Gmail uses the unread count from an open Inbox tab. IMAP uses an existing local connector. [Add accounts](docs/today.md#email-setup).
 - **Sessions** shows Codex and Claude Code activity. Receive notifications when a turn ends or a session needs your input. Click the active count to filter the list.
-- **News** covers AI, SEO, GEO, web development, tools and projects. Filter by topic, save articles and check individual sources.
+- **News** starts with AI, SEO, GEO, web development, tools and projects. Turn individual topics off in **Preferences → Interests** and add up to eight feeds under **My RSS feeds**.
 
 Notifications start when you first open Today. You can mute mail and session alerts independently. [Controls, privacy and limitations](docs/today.md#today).
+
+**Win + W** opens the original Windows board. A regular installation leaves that board untouched and works with Developer Mode off. [About the experimental Windows 11 provider](docs/windows.md#english).
 
 ## Arrange widgets
 

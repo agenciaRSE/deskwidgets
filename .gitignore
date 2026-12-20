@@ -3,3 +3,16 @@
 *.pdb
 .claude/
 .codegraph/
+windows/bin/
+windows/obj/
+windows/out/
+tests/bin/
+tests/obj/
+*.msix
+*.pfx
+*.cer
+accounts.json
+interests.json
+settings.ini
+feeds.json
+saved.json
