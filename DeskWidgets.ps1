@@ -3,7 +3,14 @@
 # Usage: conhost --headless powershell -NoProfile -Sta -WindowStyle Hidden -ExecutionPolicy Bypass -File DeskWidgets.ps1
 # Launched plainly it is a small supervisor: it runs the widgets in a child process (-Child) and starts them
 # again if that process dies without the user choosing "Exit", logging how it ended.
-param([switch]$Child)
+param([switch]$Child, [switch]$Today)
+if ($Today -and !$Child) {
+    try {
+        $event = [Threading.EventWaitHandle]::OpenExisting('DeskWidgets.Today')
+        try { [void]$event.Set() } finally { $event.Dispose() }
+        exit 0
+    } catch [Threading.WaitHandleCannotBeOpenedException] { }
+}
 $log = Join-Path $env:APPDATA 'DeskWidgets\error.log'
 function Write-Log($text) {
     New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
@@ -13,6 +20,7 @@ function Write-Log($text) {
 if ($Child) {
     try {
         [AppDomain]::CurrentDomain.SetData("DeskWidgets.Home", $PSScriptRoot)
+        [AppDomain]::CurrentDomain.SetData("DeskWidgets.Today", $Today.IsPresent)
         $asm = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'DeskWidgets.dll')))
         [void]$asm.EntryPoint.Invoke($null, $null)
         if ([AppDomain]::CurrentDomain.GetData("DeskWidgets.Restart")) { exit 42 }
@@ -35,6 +43,7 @@ while ($true) {
     # console would land in a Windows Terminal tab, and closing that tab kills the widgets. Not wrapped in
     # another conhost either: conhost always exits with 0, hiding the child's exit code.
     $si = New-Object Diagnostics.ProcessStartInfo (Join-Path $PSHOME 'powershell.exe'), "-NoProfile -Sta -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Child"
+    if ($Today) { $si.Arguments += " -Today"; $Today = $false }
     $si.UseShellExecute = $false
     $p = [Diagnostics.Process]::Start($si)
     $p.WaitForExit()

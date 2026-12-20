@@ -10,6 +10,7 @@ function T($en, $esText) { if ($es) { $esText } else { $en } }
 
 $dir = Join-Path $env:LOCALAPPDATA 'Programs\DeskWidgets'
 $lnks = 'Programs', 'Desktop' | ForEach-Object { Join-Path ([Environment]::GetFolderPath($_)) 'DeskWidgets.lnk' }
+$todayLink = Join-Path ([Environment]::GetFolderPath('Programs')) (T 'DeskWidgets - Today.lnk' 'DeskWidgets - Hoy.lnk')
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $ps = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $psArgs = "-NoProfile -Sta -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$dir\DeskWidgets.ps1`""
@@ -26,6 +27,7 @@ Start-Sleep -Milliseconds 500
 
 if ($Uninstall) {
     Remove-ItemProperty -Path $run -Name DeskWidgets -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $todayLink -Force -ErrorAction SilentlyContinue
     Remove-Item ($lnks + $dir) -Recurse -Force -ErrorAction SilentlyContinue
     Write-Host (T 'DeskWidgets uninstalled. The settings are still in %APPDATA%\DeskWidgets.' 'DeskWidgets desinstalado. Los ajustes siguen en %APPDATA%\DeskWidgets.')
     return
@@ -53,6 +55,16 @@ foreach ($lnk in $lnks) {
     $s.Description = T 'Network, system, CPU, memory, Codex and Claude widgets' 'Widgets de red, rendimiento, CPU, memoria, Codex y Claude'
     $s.Save()
 }
+
+# Separate shortcut, so opening Today's board never unhides desktop widgets.
+$s = $shell.CreateShortcut($todayLink)
+$s.TargetPath = $conhost
+$s.Arguments = "$hostArgs -Today"
+$s.WorkingDirectory = $dir
+$s.WindowStyle = 7
+$s.IconLocation = Join-Path $dir 'DeskWidgets.ico'
+$s.Description = T 'Today - mail, sessions and news' 'Hoy - correo, sesiones y noticias'
+$s.Save()
 
 Set-ItemProperty -Path $run -Name DeskWidgets -Value "`"$conhost`" $hostArgs"
 # Only opt in explicitly. A regular upgrade preserves the user's choice.

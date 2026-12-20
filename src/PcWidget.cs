@@ -203,7 +203,10 @@ sealed class PcWidget : Widget
             ActionPill(g, new RectangleF(r - 58, y - 1, 58, 20), L.T("Close", "Cerrar"), Theme.Red, () => { if (Procs.AskCloseWindows(this, name)) SampleOffenders(true); });
         }
 
-        Button(g, new RectangleF(x, y + 4, w, 30), L.T("✦  Analyze with Claude", "✦  Analizar con Claude"), true);
+        Button(g, new RectangleF(x, y + 4, OpenToday == null ? w : w - 84, 30),
+            L.T("✦  Analyze with Claude", "✦  Analizar con Claude"), true);
+        if (OpenToday != null)
+            ActionPill(g, new RectangleF(r - 78, y + 4, 78, 30), L.T("Today", "Hoy") + TodayCount, Theme.Green, OpenToday);
 
         y += 44;
         Eyebrow(g, Layouts != null && Layouts.CanUndo ? "WIDGETS" : L.T("VISIBLE WIDGETS", "WIDGETS VISIBLES"), x, y);
@@ -231,6 +234,8 @@ sealed class PcWidget : Widget
     }
 
     public ArrangeController Layouts;
+    public Action OpenToday;
+    public string TodayCount;
 
     void ArrangeButton(Graphics g, RectangleF rect)
     {

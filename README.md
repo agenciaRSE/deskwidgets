@@ -2,9 +2,9 @@
 
 *[Leer en español](README.es.md)*
 
-Six native desktop widgets for Windows 10/11 in a single light process. No dependencies and no installers: they are compiled with the C# compiler that already ships with .NET Framework 4.8.
+Six native Windows 10/11 desktop widgets and the Today panel share one process. Build with the C# compiler included in .NET Framework 4.8.
 
-**New in [1.6.0](https://github.com/agenciaRSE/deskwidgets/releases/tag/v1.6.0)** · [Arrange widgets](#arrange-widgets) adapts spacing to the available height on each display or lets you set a fixed gap.
+**New in 1.7.0** · [Today](#today) brings mail, Codex and Claude sessions and news into a panel that opens on any display.
 
 *Preview of the new design with sample data.*
 
@@ -18,6 +18,18 @@ Six native desktop widgets for Windows 10/11 in a single light process. No depen
 | **Codex** | Codex limits for the ChatGPT plan, reset times, local token totals for today, 7 and 30 days and a 14-day chart. |
 | **Claude** | Claude Code usage: tokens for today/week/month, cost equivalent at API prices, 14-day chart, and progress bars for the plan's **5-hour** and **weekly** limits. |
 | **Memory** | For when you need to free up RAM: usage and committed memory with a 10 min chart, what takes the most space grouped the way you know it (Chrome, each Claude Code session with its MCPs, Claude Desktop, apps with WebView2, agent-browser browsers, orphaned MCPs), and actions to close it, **pause kDrive** for 30 min / 1 h / 2 h and **turn Chrome extensions off or on**. |
+
+## Today
+
+Click the tray icon once, choose **Today** in System or press **Ctrl + Alt + W** when available. The installer also adds a Start menu shortcut. **Esc** closes the board and **F5** refreshes it.
+
+![Today with sample inboxes, sessions and news](docs/today-en.png)
+
+- **Mail** shows the unread count from a Gmail inbox tab and unread headers from an existing local IMAP connector. [Add accounts](docs/today.md#email-setup).
+- **Sessions** shows Codex and Claude Code activity. Receive notifications when a turn ends or a session needs your input. Click the active count to filter the list.
+- **News** covers AI, SEO, GEO, web development, tools and projects. Filter by topic, save articles and check individual sources.
+
+Notifications start when you first open Today. You can mute mail and session alerts independently. [Controls, privacy and limitations](docs/today.md#today).
 
 ## Arrange widgets
 

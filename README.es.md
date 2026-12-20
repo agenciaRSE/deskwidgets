@@ -2,9 +2,9 @@
 
 *[Read in English](README.md)*
 
-Seis widgets de escritorio nativos para Windows 10/11 en un único proceso ligero. Sin dependencias ni instaladores: se compilan con el compilador de C# que ya trae .NET Framework 4.8.
+Seis widgets nativos de escritorio para Windows 10/11 y el panel Hoy comparten un proceso. Se compilan con el compilador de C# incluido en .NET Framework 4.8.
 
-**Novedades de la [1.6.0](https://github.com/agenciaRSE/deskwidgets/releases/tag/v1.6.0)** · [Ordenar widgets](#ordenar-widgets) adapta la separación al alto de cada pantalla y permite elegir una distancia fija.
+**Nuevo en la versión 1.7.0** · [Hoy](#hoy) reúne el correo, las sesiones de Codex y Claude y la actualidad en un panel que puedes abrir desde cualquier pantalla.
 
 *Vista previa del nuevo diseño con datos de ejemplo.*
 
@@ -18,6 +18,18 @@ Seis widgets de escritorio nativos para Windows 10/11 en un único proceso liger
 | **Codex** | Límites de Codex del plan de ChatGPT, próxima renovación de cada límite, tokens locales de hoy, 7 y 30 días y gráfica de 14 días. |
 | **Claude** | Consumo de Claude Code: tokens de hoy/semana/mes, coste equivalente a precios API, gráfica de 14 días, y barras de progreso de los límites de **5 h** y **semanal** del plan. |
 | **Memoria** | Para cuando hace falta liberar RAM: uso y memoria comprometida con gráfica de 10 min, lo que más ocupa agrupado como tú lo reconoces (Chrome, cada sesión de Claude Code con sus MCP, Claude Desktop, apps con WebView2, navegadores de agent-browser, MCP huérfanos), y acciones para cerrarlo, **pausar kDrive** 30 min / 1 h / 2 h y **apagar o encender las extensiones de Chrome**. |
+
+## Hoy
+
+Abre **Hoy** con un clic en la bandeja de Windows, desde **Sistema** o con **Ctrl + Alt + W** si el atajo está disponible. Con el instalador también aparece en Inicio. **Esc** cierra el panel y **F5** actualiza los datos.
+
+![Panel Hoy con correo, sesiones y actualidad de ejemplo](docs/today-es.png)
+
+- **Correo** muestra el contador de la pestaña Recibidos de Gmail y las cabeceras sin leer mediante un conector IMAP local ya configurado. [Cómo añadir las cuentas](docs/today.md#correo-en-este-equipo).
+- **Sesiones** muestra la actividad de Codex y Claude Code. Puedes recibir avisos al terminar un turno o cuando una sesión necesite tu respuesta. Pulsa el contador para ver solo las activas.
+- **Actualidad** recoge noticias de IA, SEO, GEO, desarrollo web, herramientas y proyectos. Filtra por tema, guarda artículos y consulta el estado de cada fuente.
+
+Los avisos se activan al abrir Hoy por primera vez. Puedes silenciar el correo y las sesiones por separado. [Controles, privacidad y límites](docs/today.md#hoy).
 
 ## Ordenar widgets
 

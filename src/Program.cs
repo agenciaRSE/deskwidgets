@@ -16,17 +16,20 @@ static class Program
     static CodexWidget codex;
     static MemWidget mem;
     static NotifyIcon tray;
-    static bool memBalloon;
+    static Action onBalloon;
+    static TodayController today;
 
     [STAThread]
     static void Main()
     {
         bool fresh;
         using (var showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, "DeskWidgets.Show"))
+        using (var todaySignal = new EventWaitHandle(false, EventResetMode.AutoReset, "DeskWidgets.Today"))
         using (new Mutex(true, "DeskWidgets.Singleton", out fresh))
         {
             // Already running (e.g. opened from the shortcut): bring that instance's widgets back instead.
-            if (!fresh) { showSignal.Set(); return; }
+            bool openToday = true.Equals(AppDomain.CurrentDomain.GetData("DeskWidgets.Today"));
+            if (!fresh) { (openToday ? todaySignal : showSignal).Set(); return; }
             // A failed paint or tick (e.g. while the GPU driver resets) is logged and the widgets keep running,
             // instead of a dialog nobody sees. Background-thread crashes still end the process: log them first,
             // DeskWidgets.ps1 then restarts it.
@@ -68,16 +71,33 @@ static class Program
             pc.AddSwitch(L.T("Memory", "Memoria"), mem);
             pc.Analyze += (s, e) => ShowAdvisor();
             pc.Layouts = new ArrangeController(pc, net, pc, mem, cpu, codex, cl);
+            today = new TodayController();
+            pc.OpenToday = () => pc.BeginInvoke((Action)today.Open);
             var menu = BuildMenu();
             net.ContextMenuStrip = pc.ContextMenuStrip = cpu.ContextMenuStrip = cl.ContextMenuStrip = codex.ContextMenuStrip = mem.ContextMenuStrip = menu;
             tray = new NotifyIcon { Icon = MakeIcon(), Text = AppName, ContextMenuStrip = menu, Visible = true };
-            tray.DoubleClick += (s, e) => ShowAll();
+            tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) today.ScheduleClick(); };
+            tray.DoubleClick += (s, e) => { today.CancelClick(); ShowAll(); };
             var ui = SynchronizationContext.Current; // set by WinForms once the first control exists
             ThreadPool.RegisterWaitForSingleObject(showSignal, (o, t) => ui.Post(_ => ShowAll(), null), null, -1, false);
-            cl.Notify += (title, body) => { memBalloon = false; tray.ShowBalloonTip(10000, title, body, ToolTipIcon.Warning); };
+            ThreadPool.RegisterWaitForSingleObject(todaySignal, (o, t) => ui.Post(_ => today.Open(), null), null, -1, false);
+            today.Notify += (title, body) =>
+            {
+                onBalloon = today.Open;
+                tray.ShowBalloonTip(9000, title, body, ToolTipIcon.Info);
+            };
+            today.Updated += () =>
+            {
+                pc.TodayCount = today.Badge;
+                tray.Text = today.TrayText;
+            };
+            today.Start(ui);
+            tray.Text = today.TrayText;
+            if (openToday) ui.Post(_ => today.Open(), null);
+            cl.Notify += (title, body) => { onBalloon = null; tray.ShowBalloonTip(10000, title, body, ToolTipIcon.Warning); };
             // High-memory alert: clicking the balloon opens the "Free up memory" panel.
-            mem.Alert += (title, body) => { memBalloon = true; tray.ShowBalloonTip(15000, title, body, ToolTipIcon.Warning); };
-            tray.BalloonTipClicked += (s, e) => { if (memBalloon) mem.ShowFreePanel(); };
+            mem.Alert += (title, body) => { onBalloon = () => mem.ShowFreePanel(); tray.ShowBalloonTip(15000, title, body, ToolTipIcon.Warning); };
+            tray.BalloonTipClicked += (s, e) => { if (onBalloon != null) onBalloon(); };
 
             if (Settings.Bool("net.visible", true)) net.Show();
             if (Settings.Bool("pc.visible", true)) pc.Show();
@@ -93,6 +113,7 @@ static class Program
                 AppDomain.CurrentDomain.SetData("DeskWidgets.Restart", true);
                 Application.ExitThread();
             }, Log);
+            using (today)
             using (pc.Layouts)
             {
                 pc.Layouts.Start();
@@ -104,6 +125,8 @@ static class Program
     static ContextMenuStrip BuildMenu()
     {
         var m = new ContextMenuStrip();
+        var iToday = new ToolStripMenuItem(L.T("Today", "Hoy")) { Font = new Font(m.Font, FontStyle.Bold) };
+        iToday.Click += (s, e) => pc.BeginInvoke((Action)today.Open);
         var iNet = new ToolStripMenuItem(L.T("Network widget", "Widget de red"));
         var iPc = new ToolStripMenuItem(L.T("System widget", "Widget de rendimiento"));
         var iCpu = new ToolStripMenuItem(L.T("CPU widget", "Widget de CPU"));
@@ -144,9 +167,10 @@ static class Program
         };
         iRun.Click += (s, e) => SetAutostart(!IsAutostart());
         iExit.Click += (s, e) => { mem.OnExit(); tray.Visible = false; Settings.Save(); Application.Exit(); };
-        m.Items.AddRange(new ToolStripItem[] { iAi, iFree, new ToolStripSeparator(), iNet, iPc, iCpu, iCodex, iCl, iMem, new ToolStripSeparator(), iArrange, iTop, iRun, iUpdates, iAlert, new ToolStripSeparator(), iExit });
+        m.Items.AddRange(new ToolStripItem[] { iToday, iAi, iFree, new ToolStripSeparator(), iNet, iPc, iCpu, iCodex, iCl, iMem, new ToolStripSeparator(), iArrange, iTop, iRun, iUpdates, iAlert, new ToolStripSeparator(), iExit });
         m.Opening += (s, e) =>
         {
+            iToday.ShortcutKeyDisplayString = today.HasShortcut ? "Ctrl+Alt+W" : "";
             iNet.Checked = net.Visible;
             iCpu.Checked = cpu.Visible;
             iPc.Checked = pc.Visible;
@@ -240,7 +264,7 @@ static class Program
             // Minus -Child, so Windows starts the supervisor rather than an unwatched widget process, and inside a
             // headless conhost like install.ps1 does, so no Windows Terminal tab hosts it.
             if (on) k.SetValue(AppName, "\"" + System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "conhost.exe")
-                + "\" --headless " + Environment.CommandLine.Replace(" -Child", ""));
+                + "\" --headless " + Environment.CommandLine.Replace(" -Child", "").Replace(" -Today", ""));
             else k.DeleteValue(AppName, false);
         }
     }
