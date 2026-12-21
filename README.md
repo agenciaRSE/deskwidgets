@@ -4,7 +4,7 @@
 
 Six native Windows 10/11 desktop widgets and the Today panel share one process. Build with the C# compiler included in .NET Framework 4.8.
 
-**New in 1.8.3** · [Today](#today) has an optional taskbar button. Each Windows user can set up inboxes, choose topics and add RSS or Atom feeds in the panel.
+**New in 1.9.0** · [Today](#today) identifies the agent and session in each alert. Sessions finishing together get separate notifications. Nexo 0.4 also identifies which assistant request or comparison session finished.
 
 *Preview of the new design with sample data.*
 
@@ -28,7 +28,7 @@ You can also use the tray icon, **System**, the Start menu shortcut or **Ctrl + 
 ![Today with sample inboxes, sessions and news](docs/today-en.png)
 
 - **Mail** starts with no accounts. Use **Preferences → My accounts** to add up to four inboxes. Gmail uses the unread count from an open Inbox tab. IMAP uses an existing local connector. [Add accounts](docs/today.md#email-setup).
-- **Sessions** shows Codex and Claude Code activity. Receive notifications when a turn ends or a session needs your input. Click the active count to filter the list.
+- **Sessions** shows Codex and Claude Code activity. A notification shows the session name or a short ID when a turn ends or needs your input. Click the active count to filter the list.
 - **News** starts with AI, SEO, GEO, web development, tools and projects. Turn individual topics off in **Preferences → Interests** and add up to eight feeds under **My RSS feeds**.
 
 Notifications start when you first open Today. You can mute mail and session alerts independently. [Controls, privacy and limitations](docs/today.md#today).

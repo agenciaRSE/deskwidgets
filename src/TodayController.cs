@@ -10,7 +10,8 @@ sealed class TodayController : IDisposable
 {
     readonly TodaySessions sessions = new TodaySessions();
     readonly TodayBridge windows = new TodayBridge();
-    readonly WorkItem.Tracker activity = new WorkItem.Tracker();
+    WorkItem.Tracker activity = new WorkItem.Tracker();
+    SessionAlerts alerts;
     readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer { Interval = 5000 };
     readonly System.Windows.Forms.Timer trayClick = new System.Windows.Forms.Timer { Interval = SystemInformation.DoubleClickTime + 15 };
     MailSnapshot.Tracker[] trackers;
@@ -87,6 +88,8 @@ sealed class TodayController : IDisposable
     {
         if (started) return;
         started = true;
+        alerts = new SessionAlerts((title, body) => { if (!disposed && SessionAlerts && Notify != null) Notify(title, body); });
+        alerts.Enable(SessionAlerts);
         SetAccounts(Inbox.Load(Inbox.PathName, out accountFile, out InvalidAccounts));
         Choices = Interests.Load(Interests.PathName, out interestFile, out InvalidInterests);
         clock.Start();
@@ -178,6 +181,12 @@ sealed class TodayController : IDisposable
     public void Change(string key, bool value)
     {
         Settings.SetBool("today." + key, value);
+        if (key == "sessions" && started)
+        {
+            alerts.Enable(value);
+            activity = new WorkItem.Tracker();
+            nextWork = DateTime.MinValue;
+        }
         Settings.Save();
         if (started) Tick(false);
         Repaint();
@@ -242,18 +251,13 @@ sealed class TodayController : IDisposable
         Background(sessions.Scan, current =>
         {
             scanning = false;
-            nextWork = DateTime.UtcNow.AddSeconds(8);
+            nextWork = DateTime.UtcNow.AddSeconds(4);
             if (current == null) return;
             Work = current;
             WorkReady = true;
             var changes = activity.Observe(current, DateTime.UtcNow);
-            if (!SessionAlerts || changes.Count == 0 || Notify == null) return;
-            var first = changes[0];
-            string line = first.State == WorkState.Waiting ? L.T("A session needs your input", "Una sesión espera tu respuesta")
-                : first.State == WorkState.Stopped ? L.T("A session stopped", "Se ha detenido una sesión")
-                : L.T("A session finished its turn", "Una sesión ha terminado su turno");
-            if (changes.Count > 1) line += "  +" + (changes.Count - 1);
-            Notify(first.Agent, line);
+            if (SessionAlerts)
+                foreach (var item in changes.OrderBy(x => x.Updated)) alerts.Add(SessionNotice.FromWork(item));
         });
     }
 
@@ -304,6 +308,7 @@ sealed class TodayController : IDisposable
     public void Dispose()
     {
         disposed = true;
+        if (alerts != null) alerts.Dispose();
         windows.Dispose();
         clock.Dispose();
         trayClick.Dispose();

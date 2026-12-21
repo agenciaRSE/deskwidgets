@@ -327,7 +327,7 @@ sealed partial class TodayPanel
             L.T("Refresh news", "Actualizar noticias"), L.T("Keep open", "Mantener abierto") };
         string[] details = {
             L.T("Show increases in the unread count. No subjects in notifications.", "Avisa si aumentan los mensajes sin leer. Oculta los asuntos."),
-            L.T("Alert when a turn ends or a session needs your input.", "Avisa al terminar un turno o cuando una sesión te necesite."),
+            L.T("Show the agent and session name when a turn ends or needs you.", "Muestra el agente y la sesión al terminar o pedirte ayuda."),
             L.T("Check public feeds every 30 minutes while open.", "Consulta las fuentes cada 30 minutos con el panel abierto."),
             L.T("Stay on top when another window has focus.", "Sigue visible al pasar a otra ventana.")
         };

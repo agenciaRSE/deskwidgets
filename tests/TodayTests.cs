@@ -300,6 +300,62 @@ public static class TodayTests
         Check(imap.Count == "100+", "Cap disclosed");
     }
 
+    static void Notifications()
+    {
+        bool language = L.Es;
+        string id = "77777777-7777-7777-7777-777777abcdef";
+        long stamp = new DateTimeOffset(Now).ToUnixTimeMilliseconds();
+        string packet = "{\"kind\":\"terminal\",\"id\":\"" + id + "\",\"at\":" + stamp +
+            ",\"provider\":\"codex\",\"role\":\"shell\",\"state\":\"ok\",\"slot\":1,\"title\":\"Plan\\n final\\u202e\"}";
+        foreach (bool es in new[] { true, false })
+        {
+            L.Es = es;
+            var queue = new SessionQueue();
+            var direct = SessionNotice.Parse(packet, Now);
+            var first = new WorkItem { Id = id, Title = "Plan final", Agent = "Codex", State = WorkState.Done, Updated = Now };
+            var other = new WorkItem { Id = "123456", Title = "Otro trabajo", Agent = "Claude", State = WorkState.Idle, Updated = Now };
+            queue.Add(SessionNotice.FromWork(first), Now);
+            queue.Add(SessionNotice.FromWork(other), Now);
+            queue.Add(direct, Now);
+            queue.Add(SessionNotice.Parse(packet, Now), Now);
+            Check(queue.Count == 2, "Two concurrent completions, no duplicate from the scanner");
+            Check(queue.Take(false) == null && queue.Count == 2, "No session labels on the lock screen");
+            var a = queue.Take(true);
+            var b = queue.Take(true);
+            Check(a == direct && a.Heading.Contains("Nexo · Codex") && a.Body == "Plan final · abcdef", "Named and sanitised Codex notice");
+            Check(b.Heading.Contains("Claude Code") && b.Body.Contains("Otro trabajo"), "Named Claude notice");
+            Check(a.Heading.Contains(es ? "terminado" : "finished"), "Localised completion");
+            string compare = packet.Replace("terminal", "compare").Replace(id, "9").Replace("shell", "code");
+            var retry = SessionNotice.Parse(compare, Now);
+            Check(retry.Body.Contains(es ? "Sesión B · Código" : "Session B · Code"), "Keep original compare slot on retry");
+            var ask = SessionNotice.Parse(compare.Replace("compare", "assistant").Replace("\"ok\"", "\"error\""), Now);
+            Check(ask.Body.Contains(es ? "Consulta 9" : "Request 9") && ask.Heading.Contains(es ? "fallado" : "Failed"), "Assistant failure");
+            var again = SessionNotice.Parse(packet.Replace(stamp.ToString(), (stamp + 400).ToString()), Now);
+            queue.Add(again, Now);
+            first.Updated = Now.AddMilliseconds(400);
+            queue.Add(SessionNotice.FromWork(first), Now);
+            Check(queue.Count == 1, "A new turn in the same session is not suppressed");
+            queue.Clear();
+            Check(queue.Count == 0 && queue.Take(true) == null, "Muting clears pending notices");
+            other.State = WorkState.Waiting;
+            Check(SessionNotice.FromWork(other).Waiting, "Waiting is separate from finished");
+        }
+        L.Es = language;
+        Check(SessionNotice.Parse(packet.Replace("codex", "other"), Now) == null &&
+            SessionNotice.Parse(packet.Replace(id, "bad"), Now) == null &&
+            SessionNotice.Parse(packet, Now.AddMinutes(6)) == null &&
+            SessionNotice.Parse("{", Now) == null &&
+            SessionNotice.Parse(new string('x', 2050), Now) == null, "Reject malformed or stale notifications");
+        Check(TodaySessions.Rollout.Auxiliary("{\"type\":\"session_meta\",\"payload\":{\"source\":\"exec\"}}") &&
+            TodaySessions.Rollout.Auxiliary("{\"type\":\"session_meta\",\"payload\":{\"source\":{\"subagent\":{}}}}") &&
+            !TodaySessions.Rollout.Auxiliary("{\"type\":\"session_meta\",\"payload\":{\"source\":\"cli\"}}"), "Exclude nested agents and headless tasks");
+        var tracker = new WorkItem.Tracker();
+        tracker.Observe(new WorkItem[0], Now.AddSeconds(-20));
+        tracker.Observe(new WorkItem[0], Now.AddSeconds(-4));
+        var quick = new WorkItem { Id = "short", Agent = "Codex", State = WorkState.Done, Updated = Now.AddSeconds(-10) };
+        Check(tracker.Observe(new[] { quick }, Now).Count == 1, "Detect short sessions discovered late");
+    }
+
     static void Activity()
     {
         var before = new WorkItem { Agent = "Codex", Id = "a", Updated = Now.AddSeconds(-10), State = WorkState.Running };
@@ -554,6 +610,7 @@ public static class TodayTests
         CheckButton();
         Editors();
         Activity();
+        Notifications();
         Feeds();
         Render();
         return "OK - " + checks + " Today assertions";

@@ -37,7 +37,7 @@ sealed class WorkItem
     internal sealed class Tracker
     {
         readonly Dictionary<string, WorkItem> known = new Dictionary<string, WorkItem>();
-        DateTime previous;
+        DateTime baseline;
         public List<WorkItem> Observe(WorkItem[] items, DateTime now)
         {
             var changed = new List<WorkItem>();
@@ -46,7 +46,9 @@ sealed class WorkItem
                 WorkItem before;
                 bool had = known.TryGetValue(item.Id, out before);
                 bool current = item.Updated >= now.AddMinutes(-3) && item.Updated <= now.AddMinutes(1);
-                bool first = previous == DateTime.MinValue || (!had && item.Updated < previous.AddSeconds(-2));
+                // Discovery can lag behind a short turn. Compare with startup,
+                // not the last scan that happened to miss its new file.
+                bool first = baseline == DateTime.MinValue || (!had && item.Updated < baseline.AddSeconds(-2));
                 bool completed = item.State == WorkState.Done || item.State == WorkState.Stopped;
                 bool justIdle = item.State == WorkState.Idle && had &&
                     (before.State == WorkState.Running || before.State == WorkState.Waiting);
@@ -55,7 +57,7 @@ sealed class WorkItem
                     changed.Add(item);
                 known[item.Id] = item;
             }
-            previous = now;
+            if (baseline == DateTime.MinValue) baseline = now;
             foreach (var key in known.Where(x => x.Value.Updated < now.AddDays(-2)).Select(x => x.Key).ToList()) known.Remove(key);
             return changed;
         }
@@ -71,6 +73,7 @@ sealed class TodaySessions
         public string name { get; set; }
         public string cwd { get; set; }
         public string status { get; set; }
+        public string kind { get; set; }
         public long updatedAt { get; set; }
         public long statusUpdatedAt { get; set; }
     }
@@ -99,6 +102,18 @@ sealed class TodaySessions
         internal DateTime Stamp, Written;
         internal WorkState State = WorkState.Quiet;
         internal long Length, Offset;
+        internal bool Ignore;
+
+        // Only inspect the start of session_meta. Auxiliary runs do not
+        // get a second notification alongside the Nexo task that launched them.
+        internal static bool Auxiliary(string header)
+        {
+            int metadata = header.IndexOf("\"session_meta\"", StringComparison.Ordinal);
+            if (metadata < 0) return false;
+            int end = header.IndexOf("\"base_instructions\"", StringComparison.Ordinal);
+            if (end > metadata) header = header.Substring(0, end);
+            return Regex.IsMatch(header, @"""source""\s*:\s*(?:""exec""|\{\s*""subagent"")", RegexOptions.CultureInvariant);
+        }
 
         internal void Accept(string prefix)
         {
@@ -109,9 +124,9 @@ sealed class TodaySessions
             {
                 case "task_started": case "turn_started":
                     State = WorkState.Running; break;
-                case "task_complete": case "turn_complete":
+                case "task_complete": case "turn_complete": case "turn_completed":
                     State = WorkState.Done; break;
-                case "turn_aborted": case "turn_failed":
+                case "turn_aborted": case "task_aborted": case "turn_failed":
                     State = WorkState.Stopped; break;
                 case "exec_approval_request": case "apply_patch_approval_request": case "request_user_input":
                     State = WorkState.Waiting; break;
@@ -138,6 +153,18 @@ sealed class TodaySessions
         using (var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read,
             FileShare.ReadWrite | FileShare.Delete, buffer.Length, FileOptions.SequentialScan))
         {
+            if (state.Offset == 0)
+            {
+                int bytes = stream.Read(buffer, 0, (int)Math.Min(file.Length, 2048));
+                int end = Array.IndexOf(buffer, (byte)10, 0, bytes);
+                state.Ignore = Rollout.Auxiliary(Encoding.UTF8.GetString(buffer, 0, end < 0 ? bytes : end));
+            }
+            if (state.Ignore)
+            {
+                state.Length = state.Offset = file.Length;
+                state.Written = file.LastWriteTimeUtc;
+                return;
+            }
             // Initial history is bounded. An already-running turn also emits heartbeats.
             long startAt = Math.Max(state.Offset, file.Length - 512 * 1024);
             bool partial = startAt != state.Offset;
@@ -209,7 +236,7 @@ sealed class TodaySessions
                 .Where(f => f.LastWriteTimeUtc >= now.AddHours(-24)).OrderByDescending(f => f.LastWriteTimeUtc)
                 .Take(100).Select(f => f.FullName).ToArray();
             foreach (string key in files.Keys.Except(paths, StringComparer.OrdinalIgnoreCase).ToList()) files.Remove(key);
-            nextDiscovery = now.AddSeconds(25);
+            nextDiscovery = now.AddSeconds(12);
         }
         foreach (var path in paths)
         {
@@ -257,7 +284,8 @@ sealed class TodaySessions
                 if (!int.TryParse(Path.GetFileNameWithoutExtension(file.Name), out pid) || file.Length > 65536) continue;
                 var entry = json.Deserialize<ClaudeInfo>(File.ReadAllText(file.FullName));
                 Guid id;
-                if (entry == null || entry.pid != pid || !Guid.TryParse(entry.sessionId, out id)) continue;
+                if (entry == null || entry.pid != pid || !Guid.TryParse(entry.sessionId, out id) ||
+                    (!string.IsNullOrEmpty(entry.kind) && entry.kind != "interactive")) continue;
                 using (var process = Process.GetProcessById(pid))
                 {
                     if (!Regex.IsMatch(process.ProcessName, "^(claude|node)$", RegexOptions.IgnoreCase) ||
@@ -283,7 +311,8 @@ sealed class TodaySessions
         string home = Environment.GetEnvironmentVariable("CODEX_HOME");
         var result = new List<WorkItem>();
         try { Codex(string.IsNullOrWhiteSpace(home) ? Path.Combine(profile, ".codex") : home, DateTime.UtcNow, result); } catch { }
-        try { Claude(Path.Combine(profile, ".claude", "sessions"), result); } catch { }
+        string claude = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+        try { Claude(Path.Combine(string.IsNullOrWhiteSpace(claude) ? Path.Combine(profile, ".claude") : claude, "sessions"), result); } catch { }
         return result.OrderBy(x => Math.Min(2, (int)x.State)).ThenByDescending(x => x.Updated)
             .GroupBy(x => x.Id).Select(x => x.First()).ToArray();
     }

@@ -4,7 +4,7 @@
 
 Seis widgets nativos de escritorio para Windows 10/11 y el panel Hoy comparten un proceso. Se compilan con el compilador de C# incluido en .NET Framework 4.8.
 
-**Nuevo en la versión 1.8.3** · [Hoy](#hoy) tiene un botón opcional en la barra de tareas. Cada usuario de Windows puede configurar sus cuentas, elegir temas y añadir fuentes RSS o Atom desde el panel.
+**Nuevo en la versión 1.9.0** · [Hoy](#hoy) identifica el agente y la sesión en cada aviso. Si varias sesiones terminan juntas, recibes los avisos por separado. Nexo 0.4 también indica qué consulta o sesión de Comparar ha terminado.
 
 *Vista previa del nuevo diseño con datos de ejemplo.*
 
@@ -28,7 +28,7 @@ También puedes usar el icono de la bandeja, **Sistema**, el acceso directo de I
 ![Panel Hoy con correo, sesiones y actualidad de ejemplo](docs/today-es.png)
 
 - **Correo** empieza sin cuentas. En **Preferencias → Mis cuentas** puedes añadir hasta cuatro buzones. Gmail muestra el contador de la pestaña Recibidos abierta. IMAP requiere un conector local ya configurado. [Cómo añadir las cuentas](docs/today.md#correo-en-este-equipo).
-- **Sesiones** muestra la actividad de Codex y Claude Code. Puedes recibir avisos al terminar un turno o cuando una sesión necesite tu respuesta. Pulsa el contador para ver solo las activas.
+- **Sesiones** muestra la actividad de Codex y Claude Code. Los avisos muestran el nombre de la sesión o un identificador breve al terminar el turno o necesitar tu respuesta. Pulsa el contador para ver solo las activas.
 - **Actualidad** empieza con IA, SEO, GEO, desarrollo web, herramientas y proyectos. Desde **Preferencias → Mis temas** puedes desactivar cualquiera y añadir hasta ocho fuentes propias en **Mis fuentes RSS**.
 
 Los avisos se activan al abrir Hoy por primera vez. Puedes silenciar el correo y las sesiones por separado. [Controles, privacidad y límites](docs/today.md#hoy).
