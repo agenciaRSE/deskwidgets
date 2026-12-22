@@ -17,6 +17,7 @@ Es una pequeña ventana de DeskWidgets sobre el margen izquierdo libre de una ba
 | Acción | Cómo hacerlo |
 | --- | --- |
 | Actualizar | Pulsa **F5** o el botón de la flecha circular. |
+| Limpiar Gmail | Pulsa **Limpiar** en la tarjeta Correo. Solo aparece si hay una cuenta de Gmail y existe tu script en `~/.claude/skills/limpiar-bandeja/scripts/limpiar.ps1`. Hoy lo ejecuta con `-Json` y espera una línea `{"estado":"lanzada","mensaje":"…"}`. También acepta los estados `en_marcha` y `error`. |
 | Ver las sesiones en curso | Pulsa el contador de sesiones activas. Púlsalo otra vez para ver las demás. |
 | Volver a una sesión | En Codex, pulsa la fila para abrir el hilo si tienes la aplicación registrada. En Claude, la fila copia el ID de la sesión. |
 | Leer más | Usa las flechas de cada sección o gira la rueda del ratón sobre ella. |

@@ -74,6 +74,7 @@ sealed partial class TodayPanel
         Card(c, r, "mail", L.T("Mail", "Correo"), C.Blue, 112);
         string label = L.T("Unread", "Sin leer");
         c.Text(label, r.Right - 128, r.Top + 2, 109, 49, 12, C.Muted, false, 2);
+        if (data.CanClean) DrawCleanup(c, r.Right - 19 - (int)c.Width(label, 12, false) - 14, r.Top + 9);
         if (data.Mail.Length == 0)
         {
             Empty(c, Rectangle.FromLTRB(r.Left, r.Top + 42, r.Right, r.Bottom - 32), data.InvalidAccounts ?
@@ -133,6 +134,19 @@ sealed partial class TodayPanel
                     r.Width - 18, step - 2, () => OpenLink(box.Account.OpenUrl));
             }
         }
+    }
+
+    void DrawCleanup(C c, int right, int y)
+    {
+        bool active = DateTime.UtcNow < data.CleanedUntil;
+        string text = data.Cleaning ? L.T("Starting…", "Lanzando…") : active ? L.T("Running", "En marcha") : L.T("Clean up", "Limpiar");
+        var ink = active ? C.Green : data.Cleaning ? C.Muted : C.Blue;
+        int width = (int)c.Width(text, 12, true) + 36, x = right - width;
+        c.Box(x, y + 4, width, 28, Color.FromArgb(26, ink), 9);
+        c.Icon(active ? "check" : "clean", x + 9, y + 11, 14, ink);
+        c.Text(text, x + 27, y + 3, width - 27, 30, 12, ink, true);
+        if (!active && !data.Cleaning)
+            Hit("clean", L.T("Clean up the Gmail inbox now", "Limpiar ahora la bandeja de Gmail"), x - 1, y, width + 2, 36, data.CleanInbox);
     }
 
     static void MailHelp()

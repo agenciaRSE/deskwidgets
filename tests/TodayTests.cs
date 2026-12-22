@@ -50,6 +50,7 @@ public static class TodayTests
             subject = i == 1 ? L.T("January editorial plan", "Calendario editorial de enero") : L.T("Design review", "Revisión de diseño"),
             date = Now.AddMinutes(-14 * i).ToString("r") }).ToArray();
         t.Mail = boxes;
+        t.Cleaner = typeof(object).Assembly.Location; // Any existing file shows the action. Tests never run it.
         var titles = L.Es ? new[] { "Mejorar el panel de noticias", "Revisar el despliegue de la web", "Preparar la nueva versión",
             "Diseño para varias pantallas", "Optimizar las imágenes del catálogo", "Analizar los cambios de tráfico orgánico" } :
             new[] { "Improve the news panel", "Review the website deployment", "Prepare a new release",
@@ -120,6 +121,17 @@ public static class TodayTests
             var language = es ? "es" : "en";
             typeof(TodayPanel).GetProperty("HasShortcut").SetValue(panel, true, null);
             Layout(panel, 980, 754, 1, "today-" + language);
+            Check(panel.Controls.OfType<TodayButton>().Any(b => b.Name == "clean"), "Inbox cleanup action");
+            data.CleanedUntil = Now.AddHours(1);
+            Layout(panel, 320, 406, 1, "cleaning-" + language);
+            Check(!panel.Controls.OfType<TodayButton>().Any(b => b.Name == "clean"), "No second cleanup while one is running");
+            data.CleanedUntil = DateTime.MinValue;
+            string cleaner = data.Cleaner;
+            data.Cleaner = "";
+            Layout(panel, 980, 754, 1, "");
+            Check(!panel.Controls.OfType<TodayButton>().Any(b => b.Name == "clean"), "No cleanup without a script");
+            data.Cleaner = cleaner;
+            Layout(panel, 980, 754, 1, "");
             Click(panel, "news-next");
             Check(Get<int>(panel, "newsOffset") > 0, "Next news");
             Click(panel, "news-prev");
@@ -259,6 +271,9 @@ public static class TodayTests
 
     static void Accounts()
     {
+        var cleanup = InboxCleanup.Parse("{\"estado\":\"lanzada\",\"mensaje\":\"Limpieza \\u00abya\\u00bb\",\"url\":\"\"}\r\n");
+        Check(cleanup.Active && cleanup.mensaje == "Limpieza «ya»", "Cleanup result");
+        Check(!InboxCleanup.Parse("{\"estado\":\"error\",\"mensaje\":\"x\"}").Active, "Cleanup failure");
         const string address = "work@example.org";
         Check(GmailTab.Parse("Recibidos (1.234) - work@example.org - Correo de Example", address) == 1234, "ES count");
         Check(GmailTab.Parse("Inbox (18) - work@example.org - Gmail - Google Chrome", address) == 18, "EN count");

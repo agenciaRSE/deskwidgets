@@ -31,6 +31,9 @@ sealed class TodayController : IDisposable
     public NewsReader.Edition News = new NewsReader.Edition();
     public List<Headline> Saved = new List<Headline>();
     public bool InvalidAccounts, LoadingNews, WorkReady;
+    internal string Cleaner = InboxCleanup.Script;
+    internal bool Cleaning;
+    internal DateTime CleanedUntil;
     public Action<string, string> Notify;
     public Action Updated;
 
@@ -242,6 +245,24 @@ sealed class TodayController : IDisposable
                 Notify(box.Name, count == 1 ? L.T("One more unread email", "Un correo más sin leer")
                     : count + L.T(" more unread emails", " correos más sin leer"));
             }
+        });
+    }
+
+    internal bool CanClean { get { return Mail.Any(m => m.Account.Type == "gmail") && System.IO.File.Exists(Cleaner); } }
+
+    internal void CleanInbox()
+    {
+        if (Cleaning || DateTime.UtcNow < CleanedUntil || !CanClean) return;
+        Cleaning = true;
+        Repaint();
+        string script = Cleaner;
+        Background(() => InboxCleanup.Run(script), result =>
+        {
+            Cleaning = false;
+            // The routine takes a few minutes in the cloud. Its own email reports the outcome.
+            if (result != null && result.Active) CleanedUntil = DateTime.UtcNow.AddMinutes(3);
+            if (Notify != null) Notify(L.T("Inbox cleanup", "Limpieza de Gmail"), result != null && !string.IsNullOrEmpty(result.mensaje) ? result.mensaje :
+                L.T("No answer. Check whether it started before trying again.", "Sin respuesta. Comprueba si se ha lanzado antes de repetir."));
         });
     }
 

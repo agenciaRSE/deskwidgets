@@ -215,6 +215,11 @@ sealed class TodaySurface : IDisposable
                 case "check":
                     G.DrawLines(p, new[] { new Point(3, 10), new Point(8, 15), new Point(17, 5) });
                     break;
+                case "clean":
+                    G.DrawLine(p, 17, 2, 11, 9);
+                    G.DrawPolygon(p, new[] { new Point(8, 7), new Point(13, 12), new Point(8, 18), new Point(2, 12) });
+                    G.DrawLine(p, 5, 15, 8, 12);
+                    break;
                 case "inbox":
                     G.DrawPolygon(p, new[] {new Point(2,10), new Point(5,4), new Point(15,4), new Point(18,10), new Point(18,16), new Point(2,16)});
                     G.DrawLines(p, new[] {new Point(2,10), new Point(7,10), new Point(8,12), new Point(12,12), new Point(13,10), new Point(18,10)});
