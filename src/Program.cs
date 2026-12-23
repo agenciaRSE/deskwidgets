@@ -14,6 +14,8 @@ static class Program
     static CpuWidget cpu;
     static ClaudeWidget cl;
     static CodexWidget codex;
+    static AntigravityWidget agy;
+    static KimiWidget kimi;
     static MemWidget mem;
     static NotifyIcon tray;
     static Action onBalloon;
@@ -54,6 +56,8 @@ static class Program
             cpu = new CpuWidget();
             cl = new ClaudeWidget();
             codex = new CodexWidget();
+            agy = new AntigravityWidget();
+            kimi = new KimiWidget();
             mem = new MemWidget();
             var wa = Screen.PrimaryScreen.WorkingArea;
             net.PlaceDefault(wa.Right - net.Width - 16, wa.Top + 16);
@@ -63,18 +67,22 @@ static class Program
             PlaceFree(cl, wa, net, pc, mem);
             PlaceFree(cpu, wa, net, pc, mem, cl);
             PlaceFree(codex, wa, net, pc, mem, cl, cpu);
+            PlaceFree(agy, wa, net, pc, mem, cl, cpu, codex);
+            PlaceFree(kimi, wa, net, pc, mem, cl, cpu, codex, agy);
 
             pc.AddSwitch(L.T("Net", "Red"), net);
             pc.AddSwitch("CPU", cpu);
-            pc.AddSwitch("Codex", codex);
-            pc.AddSwitch("Claude", cl);
             pc.AddSwitch(L.T("Memory", "Memoria"), mem);
+            pc.AddSwitch("Claude", cl);
+            pc.AddSwitch("Codex", codex);
+            pc.AddSwitch("Antigravity", agy);
+            pc.AddSwitch("Kimi", kimi);
             pc.Analyze += (s, e) => ShowAdvisor();
-            pc.Layouts = new ArrangeController(pc, net, pc, mem, cpu, codex, cl);
+            pc.Layouts = new ArrangeController(pc, net, pc, mem, cpu, codex, cl, agy, kimi);
             today = new TodayController();
             pc.OpenToday = () => pc.BeginInvoke((Action)today.Open);
             var menu = BuildMenu();
-            net.ContextMenuStrip = pc.ContextMenuStrip = cpu.ContextMenuStrip = cl.ContextMenuStrip = codex.ContextMenuStrip = mem.ContextMenuStrip = menu;
+            net.ContextMenuStrip = pc.ContextMenuStrip = cpu.ContextMenuStrip = cl.ContextMenuStrip = codex.ContextMenuStrip = agy.ContextMenuStrip = kimi.ContextMenuStrip = mem.ContextMenuStrip = menu;
             tray = new NotifyIcon { Icon = MakeIcon(), Text = AppName, ContextMenuStrip = menu, Visible = true };
             tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) today.ScheduleClick(); };
             tray.DoubleClick += (s, e) => { today.CancelClick(); ShowAll(); };
@@ -104,8 +112,10 @@ static class Program
             if (Settings.Bool("cpu.visible", true)) cpu.Show();
             if (Settings.Bool("claude.visible", true)) cl.Show();
             if (Settings.Bool("codex.visible", false)) codex.Show();
+            if (Settings.Bool("antigravity.visible", true)) agy.Show();
+            if (Settings.Bool("kimi.visible", true)) kimi.Show();
             if (Settings.Bool("mem.visible", true)) mem.Show();
-            PinGuard.Start(() => { foreach (var w in new Widget[] { net, pc, cpu, cl, codex, mem }) w.GuardPin(); });
+            PinGuard.Start(() => { foreach (var w in new Widget[] { net, pc, cpu, cl, codex, agy, kimi, mem }) w.GuardPin(); });
             Updates.Start(ui, () =>
             {
                 Settings.Save();
@@ -134,6 +144,8 @@ static class Program
         var iCpu = new ToolStripMenuItem(L.T("CPU widget", "Widget de CPU"));
         var iCodex = new ToolStripMenuItem(L.T("Codex widget", "Widget de Codex"));
         var iCl = new ToolStripMenuItem(L.T("Claude widget", "Widget de Claude"));
+        var iAgy = new ToolStripMenuItem(L.T("Antigravity widget", "Widget de Antigravity"));
+        var iKimi = new ToolStripMenuItem(L.T("Kimi widget", "Widget de Kimi"));
         var iMem = new ToolStripMenuItem(L.T("Memory widget", "Widget de memoria"));
         var iArrange = new ToolStripMenuItem(L.T("Arrange widgets…", "Ordenar widgets…"));
         iArrange.Click += (s, e) => {
@@ -161,15 +173,17 @@ static class Program
         iCpu.Click += (s, e) => cpu.ToggleVisibility();
         iCodex.Click += (s, e) => codex.ToggleVisibility();
         iCl.Click += (s, e) => cl.ToggleVisibility();
+        iAgy.Click += (s, e) => agy.ToggleVisibility();
+        iKimi.Click += (s, e) => kimi.ToggleVisibility();
         iMem.Click += (s, e) => mem.ToggleVisibility();
         iTop.Click += (s, e) =>
         {
-            bool v = !(net.Pinned && pc.Pinned && cpu.Pinned && codex.Pinned && cl.Pinned && mem.Pinned);
-            net.Pinned = pc.Pinned = cpu.Pinned = codex.Pinned = cl.Pinned = mem.Pinned = v;
+            bool v = !(net.Pinned && pc.Pinned && cpu.Pinned && codex.Pinned && cl.Pinned && agy.Pinned && kimi.Pinned && mem.Pinned);
+            net.Pinned = pc.Pinned = cpu.Pinned = codex.Pinned = cl.Pinned = agy.Pinned = kimi.Pinned = mem.Pinned = v;
         };
         iRun.Click += (s, e) => SetAutostart(!IsAutostart());
         iExit.Click += (s, e) => { mem.OnExit(); tray.Visible = false; Settings.Save(); Application.Exit(); };
-        m.Items.AddRange(new ToolStripItem[] { iToday, iAi, iFree, new ToolStripSeparator(), iBar, iNet, iPc, iCpu, iCodex, iCl, iMem, new ToolStripSeparator(), iArrange, iTop, iRun, iUpdates, iAlert, new ToolStripSeparator(), iExit });
+        m.Items.AddRange(new ToolStripItem[] { iToday, iAi, iFree, new ToolStripSeparator(), iBar, iNet, iPc, iCpu, iCodex, iCl, iAgy, iKimi, iMem, new ToolStripSeparator(), iArrange, iTop, iRun, iUpdates, iAlert, new ToolStripSeparator(), iExit });
         m.Opening += (s, e) =>
         {
             iToday.ShortcutKeyDisplayString = today.HasShortcut ? "Ctrl+Alt+W" : "";
@@ -179,9 +193,11 @@ static class Program
             iPc.Checked = pc.Visible;
             iCodex.Checked = codex.Visible;
             iCl.Checked = cl.Visible;
+            iAgy.Checked = agy.Visible;
+            iKimi.Checked = kimi.Visible;
             iMem.Checked = mem.Visible;
             iArrange.Enabled = pc.Layouts.HasVisible;
-            iTop.Checked = net.Pinned && pc.Pinned && cpu.Pinned && codex.Pinned && cl.Pinned && mem.Pinned;
+            iTop.Checked = net.Pinned && pc.Pinned && cpu.Pinned && codex.Pinned && cl.Pinned && agy.Pinned && kimi.Pinned && mem.Pinned;
             iUpdates.Checked = Updates.Enabled;
             iRun.Checked = IsAutostart();
             iAlert.Checked = MemWidget.AlertsOn;
@@ -226,7 +242,7 @@ static class Program
 
     static void ShowAll()
     {
-        foreach (var w in new Form[] { net, pc, cpu, cl, codex, mem })
+        foreach (var w in new Form[] { net, pc, cpu, cl, codex, agy, kimi, mem })
         {
             w.Show();
             w.Activate();
@@ -237,6 +253,8 @@ static class Program
         Settings.SetBool("cpu.visible", true);
         Settings.SetBool("codex.visible", true);
         Settings.SetBool("claude.visible", true);
+        Settings.SetBool("antigravity.visible", true);
+        Settings.SetBool("kimi.visible", true);
         Settings.SetBool("mem.visible", true);
         Settings.Save();
     }

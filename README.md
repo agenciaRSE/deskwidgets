@@ -17,6 +17,7 @@ Six native Windows 10/11 desktop widgets and the Today panel share one process. 
 | **CPU** | Usage and frequency, average and peak over the last 60 samples, per-logical-processor load and four busiest process groups. |
 | **Codex** | Codex limits for the ChatGPT plan, reset times, local token totals for today, 7 and 30 days and a 14-day chart. |
 | **Claude** | Claude Code usage: tokens for today/week/month, cost equivalent at API prices, 14-day chart, and progress bars for the plan's **5-hour** and **weekly** limits. |
+| **Kimi** | Kimi Code usage: 5-hour and weekly or monthly plan limits, local tokens for today, 7 and 30 days, and a 14-day chart. |
 | **Memory** | For when you need to free up RAM: usage and committed memory with a 10 min chart, what takes the most space grouped the way you know it (Chrome, each Claude Code session with its MCPs, Claude Desktop, apps with WebView2, agent-browser browsers, orphaned MCPs), and actions to close it, **pause kDrive** for 30 min / 1 h / 2 h and **turn Chrome extensions off or on**. |
 
 ## Today
@@ -70,6 +71,10 @@ Percentages show the share used at the latest Codex reading. The time beside the
 While visible, the widget checks usage events in JSONL files under %USERPROFILE%\.codex\sessions and archived_sessions (or CODEX_HOME) every 15 seconds. Totals cover activity recorded on this PC, including other accounts using the same Windows profile. Cached input is part of input. Totals use the counter reported by Codex. Periods follow local calendar days including today. Regular ChatGPT conversations are excluded. This panel needs no API key and sends no conversations to any service.
 
 ![Codex widget with sample data](docs/codex.en.png) ![Single weekly limit with remaining percentage and reset date](docs/codex-single.en.png)
+
+## Kimi
+
+Install Kimi Code and sign in with `kimi login`. Totals come from `%USERPROFILE%\.kimi-code\sessions` on this PC. The limits come from the Kimi API with the login saved by the CLI. That login lasts 15 minutes, so when Kimi Code is not in use the widget runs `kimi web --json` for about 3 seconds, at most every 30 minutes, to let the CLI renew it. Click the cat to renew and refresh at once.
 
 ## Language
 

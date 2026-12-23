@@ -57,7 +57,7 @@ foreach ($lnk in $lnks) {
     $s.WorkingDirectory = $dir
     $s.WindowStyle = 7
     $s.IconLocation = Join-Path $dir 'DeskWidgets.ico'
-    $s.Description = T 'Network, system, CPU, memory, Codex and Claude widgets' 'Widgets de red, rendimiento, CPU, memoria, Codex y Claude'
+    $s.Description = T 'Network, system, CPU, memory, Codex, Claude, Antigravity and Kimi widgets' 'Widgets de red, rendimiento, CPU, memoria, Codex, Claude, Antigravity y Kimi'
     $s.Save()
 }
 

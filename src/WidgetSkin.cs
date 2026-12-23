@@ -17,6 +17,8 @@ static class WidgetSkin
             case "mem": return Theme.Violet;
             case "claude": return Color.FromArgb(255, 170, 132);
             case "codex": return Theme.Green;
+            case "antigravity": return Color.FromArgb(124, 156, 255);
+            case "kimi": return Color.FromArgb(255, 198, 92);
             default: return Theme.Blue;
         }
     }
@@ -128,6 +130,15 @@ static class WidgetSkin
                 case "codex":
                     g.DrawLines(p, new[] { new PointF(1, 3), new PointF(5.5f, 7), new PointF(1, 11) });
                     g.DrawLine(p, 7, 11, 13, 11);
+                    break;
+                case "antigravity":
+                    g.DrawLines(p, new[] { new PointF(2, 12.5f), new PointF(7, 1.5f), new PointF(12, 12.5f) });
+                    g.DrawArc(p, 1, 7.5f, 12, 5, 195, 150);
+                    break;
+                case "kimi":
+                    g.DrawArc(p, 1.5f, 1.5f, 11, 11, 45, 250);
+                    g.DrawArc(p, 5, 2, 9, 9, 80, 175);
+                    using (var dot = new SolidBrush(color)) g.FillEllipse(dot, 10.5f, 2, 2.2f, 2.2f);
                     break;
             }
         }

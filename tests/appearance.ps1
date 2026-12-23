@@ -20,7 +20,7 @@ function Invoke-WidgetPaint($widget, $image, $rect) {
     finally { $e.Dispose(); $g.Dispose() }
 }
 
-foreach ($name in 'NetWidget', 'CpuWidget', 'PcWidget', 'MemWidget', 'ClaudeWidget', 'CodexWidget') {
+foreach ($name in 'NetWidget', 'CpuWidget', 'PcWidget', 'MemWidget', 'ClaudeWidget', 'CodexWidget', 'AntigravityWidget', 'KimiWidget') {
     $widget = $assembly.CreateInstance($name)
     try {
         $s = $scaleField.GetValue($widget)
@@ -55,4 +55,4 @@ foreach ($name in 'NetWidget', 'CpuWidget', 'PcWidget', 'MemWidget', 'ClaudeWidg
         } finally { $b.Dispose() }
     } finally { $widget.Dispose() }
 }
-Write-Host 'OK - transparent bevels, gradient, layered presentation, partial repaints and resizing on all six widgets'
+Write-Host 'OK - transparent bevels, gradient, layered presentation, partial repaints and resizing on all eight widgets'

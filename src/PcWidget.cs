@@ -30,7 +30,7 @@ sealed class PcWidget : Widget
     List<Off> offenders = new List<Off>();
     volatile bool sampling, sizing;
 
-    public PcWidget() : base("pc", 300, 506 + FixedDrives().Length * 22)
+    public PcWidget() : base("pc", 300, 542 + FixedDrives().Length * 22)
     {
         cGpu = pdh.Add(@"\GPU Engine(*engtype_3D)\Utilization Percentage");
         // Per disk, not _Total: a busy HDD next to two idle disks would show a third of its load.
@@ -216,10 +216,12 @@ sealed class PcWidget : Widget
             var item = switches[i];
             var target = item.Value;
             bool on = target.Visible;
-            int columns = i < 3 ? 3 : 2;
+            int row = i < 3 ? 0 : 1 + (i - 3) / 2;
+            int columns = row == 0 ? 3 : 2;
+            int col = row == 0 ? i : (i - 3) % 2;
             float width = (w + 6) / columns - 6;
-            float left = x + (i < 3 ? i : i - 3) * (width + 6);
-            var rect = new RectangleF(left, y + (i < 3 ? 22 : 58), width, 30);
+            float left = x + col * (width + 6);
+            var rect = new RectangleF(left, y + 22 + row * 36, width, 30);
             Zone(rect, target.ToggleVisibility);
             Tile(g, rect, on ? Theme.Blue : Theme.Dim, IsHot(rect), on);
             var color = on ? Theme.Blue : Theme.Dim;
@@ -229,7 +231,7 @@ sealed class PcWidget : Widget
                 g.DrawEllipse(pen, left + 7, cy - 4, 8, 8);
                 if (on) using (var brush = new SolidBrush(color)) g.FillEllipse(brush, left + 9, cy - 2, 4, 4);
             }
-            T(g, item.Key, fSmall, on ? Theme.Text : Theme.Dim, left + 20, rect.Y + 7);
+            T(g, FitText(g, item.Key, fSmall, width - 24), fSmall, on ? Theme.Text : Theme.Dim, left + 20, rect.Y + 7);
         }
     }
 

@@ -17,6 +17,7 @@ Seis widgets nativos de escritorio para Windows 10/11 y el panel Hoy comparten u
 | **CPU** | Uso y frecuencia, media y pico de las últimas 60 muestras, carga por procesador lógico y cuatro grupos de procesos con mayor consumo. |
 | **Codex** | Límites de Codex del plan de ChatGPT, próxima renovación de cada límite, tokens locales de hoy, 7 y 30 días y gráfica de 14 días. |
 | **Claude** | Consumo de Claude Code: tokens de hoy/semana/mes, coste equivalente a precios API, gráfica de 14 días, y barras de progreso de los límites de **5 h** y **semanal** del plan. |
+| **Kimi** | Consumo de Kimi Code: límites del plan de 5 horas y semanal o mensual, tokens locales de hoy, 7 y 30 días y gráfico de 14 días. |
 | **Memoria** | Para cuando hace falta liberar RAM: uso y memoria comprometida con gráfica de 10 min, lo que más ocupa agrupado como tú lo reconoces (Chrome, cada sesión de Claude Code con sus MCP, Claude Desktop, apps con WebView2, navegadores de agent-browser, MCP huérfanos), y acciones para cerrarlo, **pausar kDrive** 30 min / 1 h / 2 h y **apagar o encender las extensiones de Chrome**. |
 
 ## Hoy
@@ -70,6 +71,10 @@ Los porcentajes muestran cuánto has consumido de cada límite. La hora de la ca
 Mientras está visible, revisa cada 15 segundos los eventos de consumo de los archivos JSONL en %USERPROFILE%\.codex\sessions y archived_sessions (o CODEX_HOME). Solo suma la actividad registrada en este equipo, incluida la de otras cuentas del mismo perfil de Windows. La entrada en caché forma parte de la entrada. El total se toma del contador que registra Codex. Los periodos siguen los días locales e incluyen hoy. Las conversaciones normales de ChatGPT quedan fuera. Este panel no necesita claves ni envía conversaciones a ningún servicio.
 
 ![Widget de Codex con datos de ejemplo](docs/codex.es.png) ![Un único límite semanal con el porcentaje disponible y la fecha de reinicio](docs/codex-single.es.png)
+
+## Kimi
+
+Instala Kimi Code e inicia sesión con `kimi login`. Los totales salen de `%USERPROFILE%\.kimi-code\sessions` en este PC. Los límites salen de la API de Kimi con la sesión que guarda el CLI. Esa sesión dura 15 minutos: si no usas Kimi Code, el widget ejecuta `kimi web --json` unos 3 segundos, como mucho cada 30 minutos, para que el CLI la renueve. Pulsa el gato para renovar y actualizar al momento.
 
 ## Idioma
 
